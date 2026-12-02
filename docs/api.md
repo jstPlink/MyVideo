@@ -29,6 +29,11 @@ Base: `/api`. Formato JSON. Autenticazione: header `Authorization: Bearer <token
 | POST | `/mylist/:titleId` | Aggiunge/rimuove -> `{ inList }` |
 | GET | `/play/:fileId` | `{ streamPath, title, position, nextFileId, prevFileId, seriesTitle, episodes[], ext, ... }` con token di streaming di 12 h |
 | GET | `/stream/:fileId?t=<token>` | Video con supporto `Range` (anche con Bearer) |
+| GET | `/tracks/:fileId` | Tracce: `{ ffmpeg, probed, duration, videoCodec, remux, audio: [{ index, lang, label, codec, default }], subtitles: [{ key, lang, label, forced, default, external, url? }], imageSubs }`. `key`: `e<N>` sottotitolo interno, `x<N>` file esterno (con `url` per VLC). `?probe=0` = solo sottotitoli esterni, senza ffprobe |
+| GET | `/subtitles/:fileId/:key` | `{ cues: [{ s, e, t }] }` (secondi; testo con `<i>`, `<b>`, `<u>`). `202 { pending: true }` se l'estrazione dura oltre 20 s: riprovare |
+| GET | `/subfile/:fileId/:n?t=<token>` | File di sottotitoli esterno grezzo (per VLC) |
+| GET | `/remux/:fileId?audio=N&start=S` | `{ url, offset }`: flusso con la traccia audio N dal fotogramma chiave `offset` (<= S) |
+| GET | `/stream/:fileId/remux?audio=N&start=S&t=<token>` | MP4 frammentato: video copiato, audio N in AAC (senza `Range`) |
 | POST | `/progress` | `{ fileId, position, duration }` (secondi); completato oltre il 92% |
 | DELETE | `/progress/title/:titleId` | Azzera l'avanzamento di un titolo |
 

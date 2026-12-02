@@ -25,7 +25,8 @@ Interfaccia costruita in codice (nessun layout XML) con i comandi di Netflix e i
 I comandi si nascondono dopo 4 s in riproduzione e restano visibili in pausa.
 
 - **Episodi**: finestra con l'elenco degli episodi (selettore di stagione/saga se ce n'è più di una), quello in corso è evidenziato; toccando un episodio il lettore si chiude e la web UI apre quello scelto.
-- **Audio e sottotitoli**: una finestra a due colonne (tracce audio e sottotitoli, con "Disattivato") che applica la scelta subito.
+- **Audio e sottotitoli**: una finestra a due colonne (tracce audio e sottotitoli, con "Disattivato") che applica la scelta subito. Oltre alle tracce interne (anche i sottotitoli immagine PGS/VobSub, che VLC disegna) compaiono i **sottotitoli esterni** `.srt/.vtt/.ass` accanto al video su Seafile: la web UI li chiede a `GET /api/tracks/:fileId?probe=0` e li passa al plugin (`subtitles`, JSON `[{ url, label }]`); VLC li aggiunge come tracce (`Media.addSlave`) scaricandoli da `/api/subfile/:fileId/:n`.
+- **Lingua ricordata**: la scelta viene salvata (`SharedPreferences` `myvideo_player`, chiavi `audio` e `spu`: la lingua letta dal nome VLC della traccia, es. `[Italiano]`, oppure `off`) e riapplicata all'episodio successivo appena VLC rende disponibili le tracce (eventi `Playing` / `ESAdded`; per i sottotitoli si riprova per 8 s, perché quelli esterni arrivano dopo).
 - **Blocca**: nasconde i comandi e disattiva i gesti; resta solo il lucchetto per sbloccare, e il tasto indietro non esce finché è bloccato.
 
 | Gesto | Effetto |
@@ -37,7 +38,7 @@ I comandi si nascondono dopo 4 s in riproduzione e restano visibili in pausa.
 | Scorrimento orizzontale | Cerca nel video (tutta la larghezza = 90 s), si applica al rilascio |
 
 ### Scambio con la web UI
-`Watch.tsx` chiama `VlcPlayer.play({ url, title, position, hasNext, currentId, seriesTitle, episodes })` (`episodes` = JSON con `id, season, episode, title, seasonName`). Alla chiusura il plugin restituisce `{ position, duration, next, goto, watched, startedAt, endedAt }`: la UI salva l'avanzamento, invia i secondi guardati a `POST /api/watch` ([statistiche](statistics.md)) e apre `goto` (episodio scelto dal pannello), il successivo (`next` o fine episodio) oppure torna indietro.
+`Watch.tsx` chiama `VlcPlayer.play({ url, title, position, hasNext, currentId, seriesTitle, episodes, subtitles })` (`episodes` = JSON con `id, season, episode, title, seasonName`). Alla chiusura il plugin restituisce `{ position, duration, next, goto, watched, startedAt, endedAt }`: la UI salva l'avanzamento, invia i secondi guardati a `POST /api/watch` ([statistiche](statistics.md)) e apre `goto` (episodio scelto dal pannello), il successivo (`next` o fine episodio) oppure torna indietro.
 
 **Un solo avvio per episodio** — l'effetto che chiama `VlcPlayer.play` in `Watch.tsx` deve dipendere solo da `play` (e usa `navRef` per navigare). Se dipendesse da `nav`, che cambia a ogni navigazione, il lettore verrebbe riaperto per l'episodio precedente a ogni passaggio, impilando più player (bug corretto in 0.8.0). Un `launched` ref impedisce comunque il doppio avvio per lo stesso file.
 

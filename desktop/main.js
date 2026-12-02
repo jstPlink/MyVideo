@@ -4,6 +4,9 @@ const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
 
+// API delle tracce audio di Chromium (video.audioTracks): il lettore cambia lingua senza passare dal server.
+app.commandLine.appendSwitch('enable-blink-features', 'AudioVideoTracks');
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 }

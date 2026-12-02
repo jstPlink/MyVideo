@@ -14,6 +14,10 @@ Scarica il file per il tuo sistema dalla pagina **/download** del tuo sito MyVid
 
 **Gli installer non sono firmati** (nessun certificato di code signing): Windows SmartScreen mostra "Windows ha protetto il PC" -> *Ulteriori informazioni* -> *Esegui comunque*; macOS richiede clic destro -> *Apri* la prima volta. Con un certificato si possono impostare `CSC_LINK` / `CSC_KEY_PASSWORD` nel workflow.
 
+## Audio e sottotitoli
+
+Il lettore è quello web ([player.md](player.md#audio-e-sottotitoli)). L'app attiva l'API delle tracce audio di Chromium (`--enable-blink-features=AudioVideoTracks`), così le lingue in formati che Chromium legge (AAC, MP3, Opus...) cambiano all'istante senza passare dal server; per le altre si usa il flusso remux del server.
+
 ## Primo avvio e uso
 
 1. Compare *Collega il server*: scegli `https://` o `http://` e scrivi solo l'host (`myvideo.fplinio.it` oppure `192.168.1.10:8090`). L'app verifica `/api/status` e controlla che sia MyVideo prima di salvare.

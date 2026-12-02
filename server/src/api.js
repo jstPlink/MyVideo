@@ -2,6 +2,7 @@ import express from 'express';
 import { db } from './db.js';
 import { requireAuth, requireStreamAuth, signToken } from './auth.js';
 import { streamFile } from './seafile.js';
+import { externalSubFile, keyframeAt, streamRemux, subtitleCues, tracks } from './media.js';
 
 export const apiRouter = express.Router();
 
@@ -212,6 +213,73 @@ apiRouter.get('/stream/:fileId', requireStreamAuth, async (req, res) => {
     if (!res.headersSent) res.status(502).json({ error: e.message });
     else res.destroy();
   }
+});
+
+// ---- audio e sottotitoli
+
+const fileById = (id) => db.prepare('SELECT * FROM files WHERE id = ?').get(Number(id));
+const sendErr = (res, e) => { if (!res.headersSent) res.status(e.status || 502).json({ error: e.message }); else res.destroy(); };
+
+// Tracce audio e sottotitoli. ?probe=0 elenca solo i sottotitoli esterni (veloce: per l'app Android).
+apiRouter.get('/tracks/:fileId', requireAuth, async (req, res) => {
+  const f = fileById(req.params.fileId);
+  if (!f) return res.status(404).json({ error: 'File non trovato' });
+  try {
+    const t = await tracks(f, { probeFile: req.query.probe !== '0' });
+    // per VLC: indirizzi dei sottotitoli esterni (token di streaming)
+    const token = signToken(req.user, 'stream', '12h');
+    t.subtitles = t.subtitles.map((s) => (s.external ? { ...s, url: `/api/subfile/${f.id}/${s.key.slice(1)}?t=${token}` } : s));
+    res.json(t);
+  } catch (e) { sendErr(res, e); }
+});
+
+// Battute di un sottotitolo per il lettore web: { cues: [{ s, e, t }] }
+apiRouter.get('/subtitles/:fileId/:key', requireAuth, async (req, res) => {
+  const f = fileById(req.params.fileId);
+  if (!f) return res.status(404).json({ error: 'File non trovato' });
+  // l'estrazione dei sottotitoli interni legge tutto il video: oltre 20 s si risponde 202 e il lettore riprova
+  // (Cloudflare chiude le richieste che durano piu' di 100 s); l'estrazione continua in background.
+  const job = subtitleCues(f, String(req.params.key));
+  job.catch(() => {});
+  const timer = new Promise((r) => setTimeout(r, 20000, null));
+  try {
+    const cues = await Promise.race([job, timer]);
+    if (cues === null) return res.status(202).json({ pending: true });
+    res.json({ cues });
+  } catch (e) { sendErr(res, e); }
+});
+
+// File di sottotitoli esterno grezzo (VLC lo carica come traccia aggiuntiva)
+apiRouter.get('/subfile/:fileId/:n', requireStreamAuth, async (req, res) => {
+  const f = fileById(req.params.fileId);
+  if (!f) return res.status(404).json({ error: 'File non trovato' });
+  try {
+    const s = await externalSubFile(f, Number(req.params.n));
+    if (!s) return res.status(404).json({ error: 'Sottotitolo non trovato' });
+    res.setHeader('Content-Type', s.ext === 'vtt' ? 'text/vtt' : 'application/x-subrip');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(s.name)}"`);
+    res.send(s.data);
+  } catch (e) { sendErr(res, e); }
+});
+
+// Avvio del flusso con una traccia audio diversa: { url, offset } (offset = secondo del film da cui parte il flusso)
+apiRouter.get('/remux/:fileId', requireAuth, async (req, res) => {
+  const f = fileById(req.params.fileId);
+  if (!f) return res.status(404).json({ error: 'File non trovato' });
+  const audio = Math.max(0, Number(req.query.audio) || 0);
+  try {
+    const offset = await keyframeAt(f, Math.max(0, Number(req.query.start) || 0));
+    const token = signToken(req.user, 'stream', '12h');
+    res.json({ url: `/api/stream/${f.id}/remux?audio=${audio}&start=${offset.toFixed(3)}&t=${token}`, offset });
+  } catch (e) { sendErr(res, e); }
+});
+
+apiRouter.get('/stream/:fileId/remux', requireStreamAuth, async (req, res) => {
+  const f = fileById(req.params.fileId);
+  if (!f) return res.status(404).json({ error: 'File non trovato' });
+  try {
+    await streamRemux(req, res, f, Math.max(0, Number(req.query.audio) || 0), Math.max(0, Number(req.query.start) || 0));
+  } catch (e) { sendErr(res, e); }
 });
 
 apiRouter.post('/progress', requireAuth, (req, res) => {

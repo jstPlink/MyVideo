@@ -69,6 +69,12 @@ export async function crawl(onProgress) {
 
 const urlCache = new Map(); // percorso -> { url, exp }
 
+/** URL diretto (temporaneo) di download di un file della condivisione: usato da ffprobe/ffmpeg. */
+export async function downloadUrl(filePath, fresh = false) {
+  if (!parsed) throw new Error('SEAFILE_URL non configurato o non valido');
+  return resolveDownload(filePath, fresh);
+}
+
 async function resolveDownload(filePath, fresh = false) {
   const hit = urlCache.get(filePath);
   if (!fresh && hit && hit.exp > Date.now()) return hit.url;

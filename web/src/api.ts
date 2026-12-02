@@ -27,7 +27,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; token?: string | null } = {}): Promise<T> {
+export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; token?: string | null; timeout?: number } = {}): Promise<T> {
   const token = opts.token === undefined ? getToken() : opts.token;
   let res: Response;
   try {
@@ -38,7 +38,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(opts.timeout ?? 20000),
     });
   } catch {
     throw new ApiError('Il server non risponde', 0);

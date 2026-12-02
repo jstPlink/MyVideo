@@ -1,6 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as RPointerEvent, type RefObject } from 'react';
+import { activeCues, renderCue, type AudioTrack, type Cue, type SubTrack } from '../tracks';
 
 export interface Episode { id: number; season: number; episode: number | null; title: string | null; seasonName: string }
+
+/**
+ * Orologio del film: con il flusso "remux" (traccia audio scelta sul server) il <video> parte da `offset`
+ * secondi e non conosce la durata totale, quindi tempo, durata e salti passano da qui.
+ */
+export interface MediaClock { offset: number; duration: number; seek: (t: number) => void }
+
+export interface TrackMenu {
+  audio: AudioTrack[];
+  subtitles: SubTrack[];
+  audioIndex: number;
+  subKey: string | null;
+  onAudio: (i: number) => void;
+  onSub: (key: string | null) => void;
+  /** messaggio sotto i sottotitoli (es. caricamento) */
+  status?: string;
+  /** tracce sottotitoli che solo l'app Android puo' mostrare */
+  imageSubs?: number;
+}
 
 interface Props {
   videoRef: MutableRefObject<HTMLVideoElement | null>;
@@ -13,6 +33,9 @@ interface Props {
   onBack: () => void;
   onNext: () => void;
   onGoto: (id: number) => void;
+  clockRef: MutableRefObject<MediaClock>;
+  tracks: TrackMenu | null;
+  cues: Cue[] | null;
 }
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -48,11 +71,12 @@ const P = {
   full: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
   exitFull: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
   episodes: 'M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z',
+  subs: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z',
   turn: 'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
 };
 
 /** Controlli del lettore in stile Netflix (web e app desktop): barra rossa, +-10 s, volume, episodi, velocita', schermo intero. */
-export default function PlayerControls({ videoRef, containerRef, title, seriesTitle, currentId, episodes, hasNext, onBack, onNext, onGoto }: Props) {
+export default function PlayerControls({ videoRef, containerRef, title, seriesTitle, currentId, episodes, hasNext, onBack, onNext, onGoto, clockRef, tracks, cues }: Props) {
   const [playing, setPlaying] = useState(false);
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
@@ -63,7 +87,8 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
   const [waiting, setWaiting] = useState(true);
   const [active, setActive] = useState(true);
   const [full, setFull] = useState(false);
-  const [menu, setMenu] = useState<null | 'speed' | 'episodes'>(null);
+  const [menu, setMenu] = useState<null | 'speed' | 'episodes' | 'tracks'>(null);
+  const [subText, setSubText] = useState<Cue[]>([]);
   const [hover, setHover] = useState<null | { x: number; t: number }>(null);
   const [scrub, setScrub] = useState<number | null>(null);
   const [volOpen, setVolOpen] = useState(false);
@@ -87,14 +112,15 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
     v.volume = Math.max(0, Math.min(1, vol));
     v.muted = muted;
     const sync = () => {
+      const clk = clockRef.current;
       setPlaying(!v.paused && !v.ended);
-      setCur(v.currentTime);
-      setDur(Number.isFinite(v.duration) ? v.duration : 0);
+      setCur(clk.offset + v.currentTime);
+      setDur(clk.duration || (Number.isFinite(v.duration) ? v.duration : 0));
       setRate(v.playbackRate);
       if (v.buffered.length) {
         let end = 0;
         for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.5) end = Math.max(end, v.buffered.end(i));
-        setBuf(end);
+        setBuf(clk.offset + end);
       }
     };
     const onWait = () => setWaiting(true);
@@ -111,6 +137,22 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoRef]);
+
+  // sottotitoli: battute attive lette dal tempo del video (10 volte al secondo)
+  useEffect(() => {
+    if (!cues || !cues.length) { setSubText([]); return; }
+    let last = '';
+    const tick = () => {
+      const v = videoRef.current;
+      if (!v) return;
+      const a = activeCues(cues, clockRef.current.offset + v.currentTime);
+      const key = a.map((c) => c.s + ':' + c.e).join(',');
+      if (key !== last) { last = key; setSubText(a); }
+    };
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => window.clearInterval(id);
+  }, [cues, videoRef, clockRef]);
 
   // volume (ricordato tra una visione e l'altra)
   useEffect(() => {
@@ -148,8 +190,12 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
   const seekBy = useCallback((d: number) => {
     const v = videoRef.current;
     if (!v) return;
-    v.currentTime = Math.max(0, Math.min(v.duration || 1e9, v.currentTime + d));
-  }, [videoRef]);
+    const clk = clockRef.current;
+    const total = clk.duration || (Number.isFinite(v.duration) ? v.duration : 1e9);
+    const t = Math.max(0, Math.min(total - 0.5, clk.offset + v.currentTime + d));
+    setCur(t);
+    clk.seek(t);
+  }, [videoRef, clockRef]);
 
   const toggleFull = useCallback(() => {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -177,13 +223,13 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
       else if (k === 'm' || k === 'M') setMuted((x) => !x);
       else if (k === 'f' || k === 'F') toggleFull();
       else if ((k === 'N' || k === 'n') && e.shiftKey && hasNext) onNext();
-      else if (/^[0-9]$/.test(k)) { const v = videoRef.current; if (v && v.duration) v.currentTime = (Number(k) / 10) * v.duration; }
+      else if (/^[0-9]$/.test(k)) { const v = videoRef.current; const total = clockRef.current.duration || (v && Number.isFinite(v.duration) ? v.duration : 0); if (total) clockRef.current.seek((Number(k) / 10) * total); }
       else handled = false;
       if (handled) { e.preventDefault(); poke(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekBy, changeVol, toggleFull, poke, hasNext, onNext, videoRef]);
+  }, [toggle, seekBy, changeVol, toggleFull, poke, hasNext, onNext, clockRef]);
 
   // barra di avanzamento
   const frac = (e: { clientX: number }) => {
@@ -201,9 +247,8 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
   };
   const onBarUp = (e: RPointerEvent<HTMLDivElement>) => {
     if (scrub === null) return;
-    const v = videoRef.current;
     const t = frac(e) * dur;
-    if (v) v.currentTime = t;
+    clockRef.current.seek(t);
     setCur(t);
     setScrub(null);
   };
@@ -247,6 +292,12 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
   return (
     <div className={'nf' + (visible ? ' show' : '')}>
       <div className="nf-surface" onClick={onSurfaceClick} onDoubleClick={onSurfaceDouble} />
+
+      {subText.length > 0 && (
+        <div className={'nf-subs' + (visible ? ' up' : '')} aria-live="off">
+          {subText.map((c) => <span key={c.s + ':' + c.e}>{renderCue(c.t)}</span>)}
+        </div>
+      )}
 
       <div className="nf-top">
         <button className="nf-btn" onClick={onBack} aria-label="Indietro"><Svg d={P.back} size={34} /></button>
@@ -321,6 +372,9 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
             {episodes.length > 1 && (
               <button className={'nf-btn' + (menu === 'episodes' ? ' on' : '')} onClick={() => { setEpSeason(episodes.find((e) => e.id === currentId)?.season ?? epSeason); setMenu(menu === 'episodes' ? null : 'episodes'); }} title="Episodi" aria-label="Episodi"><Svg d={P.episodes} size={32} /></button>
             )}
+            {tracks && (tracks.audio.length > 1 || tracks.subtitles.length > 0 || !!tracks.imageSubs) && (
+              <button className={'nf-btn' + (menu === 'tracks' ? ' on' : '')} onClick={() => setMenu(menu === 'tracks' ? null : 'tracks')} title="Audio e sottotitoli" aria-label="Audio e sottotitoli"><Svg d={P.subs} size={32} /></button>
+            )}
             <button className={'nf-btn nf-speed' + (menu === 'speed' ? ' on' : '')} onClick={() => setMenu(menu === 'speed' ? null : 'speed')} title="Velocità" aria-label="Velocità">{rate === 1 ? '1x' : `${rate}x`}</button>
             <button className="nf-btn" onClick={toggleFull} title="Schermo intero" aria-label="Schermo intero"><Svg d={full ? P.exitFull : P.full} size={34} /></button>
           </div>
@@ -332,6 +386,29 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
             {RATES.map((r) => (
               <button key={r} className={r === rate ? 'on' : ''} onClick={() => setPlaybackRate(r)}>{r === 1 ? 'Normale' : `${r}x`}</button>
             ))}
+          </div>
+        )}
+
+        {menu === 'tracks' && tracks && (
+          <div className="nf-menu nf-menu-tracks">
+            <div className="nf-tr-col">
+              <h4>Audio</h4>
+              {tracks.audio.length === 0 && <button className="on" disabled>Originale</button>}
+              {tracks.audio.map((a, i) => (
+                <button key={i} className={i === tracks.audioIndex ? 'on' : ''} onClick={() => { if (i !== tracks.audioIndex) tracks.onAudio(i); }}>{a.label}</button>
+              ))}
+            </div>
+            <div className="nf-tr-col">
+              <h4>Sottotitoli</h4>
+              <button className={tracks.subKey === null ? 'on' : ''} onClick={() => tracks.onSub(null)}>Disattivati</button>
+              {tracks.subtitles.map((s) => (
+                <button key={s.key} className={s.key === tracks.subKey ? 'on' : ''} onClick={() => tracks.onSub(s.key)}>{s.label}</button>
+              ))}
+              {tracks.status && <p className="nf-tr-note">{tracks.status}</p>}
+              {!!tracks.imageSubs && (
+                <p className="nf-tr-note">{tracks.imageSubs === 1 ? '1 traccia' : `${tracks.imageSubs} tracce`} in formato immagine: visibili nell'app Android o in VLC.</p>
+              )}
+            </div>
           </div>
         )}
 

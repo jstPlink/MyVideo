@@ -3,6 +3,7 @@ package it.fplinio.myvideo;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -46,6 +47,7 @@ import org.json.JSONObject;
 import org.videolan.libvlc.LibVLC;
 import org.videolan.libvlc.Media;
 import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.interfaces.IMedia;
 import org.videolan.libvlc.util.VLCVideoLayout;
 
 import java.util.ArrayList;
@@ -111,6 +113,12 @@ public class VlcPlayerActivity extends AppCompatActivity {
     private boolean locked = false;
     private boolean overlayVisible = true;
     private boolean showRemaining = true;
+
+    // lingua audio/sottotitoli scelta: ricordata e riapplicata ai video successivi (come Netflix)
+    private static final String PREFS = "myvideo_player";
+    private boolean audioApplied = false;
+    private boolean spuApplied = false;
+    private long playingSince = 0;
 
     private float rate = 1f;
     private int scaleIdx = 0;
@@ -473,6 +481,15 @@ public class VlcPlayerActivity extends AppCompatActivity {
         Media media = new Media(libVLC, Uri.parse(url));
         media.setHWDecoderEnabled(true, false);
         if (startSec > 5) media.addOption(":start-time=" + startSec);
+        // sottotitoli esterni (file .srt/.vtt/.ass accanto al video): compaiono tra le tracce sottotitoli
+        try {
+            String subs = getIntent().getStringExtra("subtitles");
+            JSONArray arr = new JSONArray(subs == null || subs.isEmpty() ? "[]" : subs);
+            for (int i = 0; i < arr.length(); i++) {
+                String su = arr.getJSONObject(i).optString("url", "");
+                if (!su.isEmpty()) media.addSlave(new IMedia.Slave(IMedia.Slave.Type.Subtitle, 4, su));
+            }
+        } catch (Exception ignored) { }
         player.setMedia(media);
         media.release();
 
@@ -487,6 +504,11 @@ public class VlcPlayerActivity extends AppCompatActivity {
                     break;
                 case MediaPlayer.Event.Playing:
                     playBtn.setImageResource(R.drawable.ic_pl_pause);
+                    if (playingSince == 0) playingSince = SystemClock.elapsedRealtime();
+                    applyTrackPrefs();
+                    break;
+                case MediaPlayer.Event.ESAdded:
+                    applyTrackPrefs();
                     break;
                 case MediaPlayer.Event.Paused:
                     playBtn.setImageResource(R.drawable.ic_pl_play);
@@ -844,11 +866,68 @@ public class VlcPlayerActivity extends AppCompatActivity {
             View v = group.findViewById(checkedId);
             if (v == null || player == null) return;
             int id = (Integer) v.getTag();
-            if (audioTrack) player.setAudioTrack(id); else player.setSpuTrack(id);
+            String name = ((RadioButton) v).getText().toString();
+            SharedPreferences.Editor ed = getSharedPreferences(PREFS, MODE_PRIVATE).edit();
+            if (audioTrack) {
+                player.setAudioTrack(id);
+                audioApplied = true;
+                if (id >= 0) ed.putString("audio", langKey(name));
+            } else {
+                player.setSpuTrack(id);
+                spuApplied = true;
+                ed.putString("spu", id < 0 ? "off" : langKey(name));
+            }
+            ed.apply();
         });
         sv.addView(rg);
         col.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
         return col;
+    }
+
+    /**
+     * Chiave della lingua di una traccia VLC: il testo tra parentesi quadre ("Traccia 1 - [Italiano]" -> "italiano"),
+     * altrimenti il nome senza il prefisso "Traccia N -". Serve a ritrovare la stessa lingua nell'episodio successivo.
+     */
+    static String langKey(String name) {
+        if (name == null) return "";
+        int a = name.lastIndexOf('[');
+        int b = name.lastIndexOf(']');
+        if (a >= 0 && b > a) return name.substring(a + 1, b).trim().toLowerCase(Locale.ROOT);
+        return name.replaceFirst("(?i)^\\s*(track|traccia)\\s*\\d+\\s*-\\s*", "").trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** Riapplica la lingua audio e sottotitoli scelta l'ultima volta (le tracce arrivano a riproduzione avviata). */
+    private void applyTrackPrefs() {
+        if (player == null || (audioApplied && spuApplied)) return;
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!audioApplied) {
+            MediaPlayer.TrackDescription[] a = player.getAudioTracks();
+            if (a != null && a.length > 0) {
+                audioApplied = true;
+                String pref = sp.getString("audio", null);
+                if (pref != null) {
+                    for (MediaPlayer.TrackDescription t : a) {
+                        if (t.id >= 0 && langKey(t.name).equals(pref)) { if (t.id != player.getAudioTrack()) player.setAudioTrack(t.id); break; }
+                    }
+                }
+            }
+        }
+        if (!spuApplied) {
+            String pref = sp.getString("spu", null);
+            // i sottotitoli esterni si aggiungono qualche istante dopo: si riprova per alcuni secondi
+            boolean late = playingSince > 0 && SystemClock.elapsedRealtime() - playingSince > 8000;
+            if (pref == null || late) { spuApplied = true; return; }
+            MediaPlayer.TrackDescription[] s = player.getSpuTracks();
+            if (s == null || s.length == 0) return;
+            if ("off".equals(pref)) {
+                if (player.getSpuTrack() >= 0) player.setSpuTrack(-1);
+                spuApplied = true;
+                return;
+            }
+            for (MediaPlayer.TrackDescription t : s) {
+                if (t.id >= 0 && langKey(t.name).equals(pref)) { player.setSpuTrack(t.id); spuApplied = true; break; }
+            }
+        }
     }
 
     private void showTracks() {

@@ -36,6 +36,7 @@ public class VlcPlayerPlugin extends Plugin {
         intent.putExtra("currentId", currentId == null ? 0 : currentId);
         intent.putExtra("seriesTitle", call.getString("seriesTitle", ""));
         intent.putExtra("episodes", call.getString("episodes", ""));
+        intent.putExtra("subtitles", call.getString("subtitles", "[]"));
         startActivityForResult(call, intent, "playResult");
     }
 

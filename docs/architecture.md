@@ -21,6 +21,7 @@ Il server e' JavaScript ESM senza build. `node:sqlite` e' incluso in Node: nessu
 | `api.js` | Home, titoli, lista, avanzamento, `play`, `stream` |
 | `admin.js` | Utenti, scansione, chiave TMDB, forzature cartelle |
 | `seafile.js` | Elenco cartelle, risoluzione link di download, proxy Range |
+| `media.js` | Tracce audio/sottotitoli (ffprobe, cache `media_info`), sottotitoli esterni ed estratti (cache `DATA_DIR/subs`), flusso remux con l'audio scelto |
 | `parser.js` | Pulizia nomi (titolo, anno, episodio, stagione) |
 | `classify.js` | Dall'albero di cartelle a film/serie |
 | `scanner.js` | Scansione e scrittura nel database |
@@ -30,8 +31,9 @@ Il server e' JavaScript ESM senza build. `node:sqlite` e' incluso in Node: nessu
 
 1. L'utente apre un titolo; la UI chiama `GET /api/play/:fileId` e riceve un URL di streaming con **token breve (12 h)** nella query, perche' `<video>` non puo' inviare header `Authorization`.
 2. Browser: `<video src=".../api/stream/:fileId?t=...">`. Il server inoltra la richiesta a Seafile, mantenendo l'header `Range`, e risponde `206 Partial Content` (seek istantaneo).
-3. App Android: la web UI chiama il plugin `VlcPlayer.play(...)`, che apre un'activity libVLC sullo stesso URL.
-4. Il lettore invia periodicamente `POST /api/progress`; la home usa i progressi per "Continua a guardare" e per proporre l'episodio successivo.
+3. Lingua audio diversa dalla predefinita (o audio AC3/DTS che il browser non legge): il lettore web usa `/api/stream/:fileId/remux`, dove ffmpeg copia il video e converte solo l'audio scelto. Dettagli in [player.md](player.md#audio-e-sottotitoli).
+4. App Android: la web UI chiama il plugin `VlcPlayer.play(...)`, che apre un'activity libVLC sullo stesso URL.
+5. Il lettore invia periodicamente `POST /api/progress`; la home usa i progressi per "Continua a guardare" e per proporre l'episodio successivo.
 
 Il link di download di Seafile (`/seafhttp/...`) e' temporaneo: il server lo risolve e lo tiene in cache 20 minuti, rinnovandolo se Seafile risponde con errore.
 

@@ -7,7 +7,8 @@ Web app + app Android (APK), il tutto in un singolo container Docker.
 - Film e serie riconosciuti automaticamente dalle cartelle di Seafile; locandine e trame da TMDB.
 - "Continua a guardare", "La mia lista", episodi con avanzamento.
 - Pagina **Statistiche**: tempo guardato per giorno e ora, titoli più guardati, cronologia, esportazione CSV/JSON.
-- Il NAS fa solo da proxy (HTTP Range): nessuna transcodifica, CPU quasi a riposo.
+- **Audio e sottotitoli come su Netflix** (web, desktop e Android): scelta della lingua audio, sottotitoli interni o file `.srt` accanto al video, lingua ricordata per gli episodi successivi.
+- Il NAS fa da proxy (HTTP Range) e non ricodifica mai il video: solo per cambiare lingua audio nel browser ffmpeg converte la traccia audio.
 - App desktop (Windows, macOS, Linux) e app Android: si scaricano dalla pagina `/download` del sito o dalle [release](https://github.com/jstPlink/MyVideo/releases).
 - L'APK usa libVLC: legge qualsiasi formato (mkv, avi, rmvb, HEVC, AC3...). Sul web servono formati supportati dal browser.
 

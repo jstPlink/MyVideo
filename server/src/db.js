@@ -122,6 +122,14 @@ CREATE TABLE IF NOT EXISTS watch_buckets (
 );
 CREATE INDEX IF NOT EXISTS idx_wb_user_day ON watch_buckets(user_id, day);
 
+-- Tracce audio/sottotitoli lette con ffprobe (cache; si rilegge se cambia la dimensione del file).
+CREATE TABLE IF NOT EXISTS media_info (
+  file_id INTEGER PRIMARY KEY,
+  size INTEGER,
+  data TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS overrides (
   path TEXT PRIMARY KEY,
   mode TEXT NOT NULL

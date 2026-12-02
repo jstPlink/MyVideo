@@ -3,7 +3,8 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { absolute, api, getServer, getToken, isNative } from '../api';
 import { VlcPlayer } from '../native';
 import { WatchTracker, newSessionId, sendWatch } from '../watch';
-import PlayerControls, { type Episode } from '../components/PlayerControls';
+import PlayerControls, { type Episode, type MediaClock } from '../components/PlayerControls';
+import { BROWSER_AUDIO, containerDefault, initialAudio, initialSub, rememberAudio, rememberSub, type Cue, type Tracks } from '../tracks';
 
 interface Desktop { isDesktop: boolean; openInVlc: (url: string) => Promise<{ ok: boolean; error?: string }> }
 const desktop: Desktop | undefined = (window as unknown as { myvideoDesktop?: Desktop }).myvideoDesktop;
@@ -16,6 +17,15 @@ interface Play {
 
 // Formati che nessun browser riproduce: si passa direttamente a VLC.
 const BROWSER_UNSUPPORTED = new Set(['avi', 'rmvb', 'wmv', 'flv', 'mpg', 'mpeg', 'm2ts', 'ts']);
+
+/** Attiva una traccia audio con l'API del browser (Safari, app desktop); false se non disponibile. */
+function nativeAudioSwitch(v: HTMLVideoElement, index: number, count: number): boolean {
+  const at = (v as unknown as { audioTracks?: { length: number; [i: number]: { enabled: boolean } } }).audioTracks;
+  if (!at || at.length !== count || count < 2) return false;
+  for (let i = 0; i < at.length; i++) at[i].enabled = i === index;
+  return true;
+}
+const hasNativeAudioTracks = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
 
 function saveProgress(fileId: number, position: number, duration: number) {
   if (!getToken()) return;
@@ -38,6 +48,31 @@ export default function Watch() {
   const videoEl = useRef<HTMLVideoElement | null>(null);
   const trackerRef = useRef<WatchTracker | null>(null);
   const playRef = useRef<Play | null>(null);
+
+  // ---- audio e sottotitoli
+  const [tracks, setTracks] = useState<Tracks | null>(null);
+  const [src, setSrc] = useState('');
+  const [audioIdx, setAudioIdx] = useState(0);
+  const [subKey, setSubKey] = useState<string | null>(null);
+  const [cues, setCues] = useState<Cue[] | null>(null);
+  const [subStatus, setSubStatus] = useState('');
+  const [audioStatus, setAudioStatus] = useState('');
+  const tracksRef = useRef<Tracks | null>(null);
+  tracksRef.current = tracks;
+  const audioRef = useRef(0);
+  const modeRef = useRef<'direct' | 'remux'>('direct'); // remux: flusso del server con la traccia audio scelta
+  const offsetRef = useRef(0); // secondo del film da cui parte il flusso remux
+  const pendingSeek = useRef<number | null>(null);
+  const remuxSeq = useRef(0);
+  const remuxTimer = useRef<number>();
+  const clockRef = useRef<MediaClock>({ offset: 0, duration: 0, seek: () => {} });
+
+  /** Tempo e durata del film (non del flusso: col remux il video parte da `offset`). */
+  const times = useCallback((v: HTMLVideoElement) => {
+    const d = modeRef.current === 'remux' ? tracksRef.current?.duration || 0 : (Number.isFinite(v.duration) ? v.duration : 0);
+    return { t: offsetRef.current + v.currentTime, d };
+  }, []);
+
   // Quando il <video> esce dalla pagina: salva il punto raggiunto e chiude davvero il flusso di rete
   // (altrimenti il browser lascia la connessione aperta e le richieste successive possono bloccarsi).
   const setVideo = useCallback((el: HTMLVideoElement | null) => {
@@ -45,14 +80,15 @@ export default function Watch() {
     if (!el && old) {
       try {
         const p = playRef.current;
-        if (p && old.duration) saveProgress(p.fileId, old.currentTime, old.duration);
+        const { t, d } = times(old);
+        if (p && d) saveProgress(p.fileId, t, d);
         old.pause();
         old.removeAttribute('src');
         old.load();
       } catch { /* gia' rimosso */ }
     }
     videoEl.current = el;
-  }, []);
+  }, [times]);
   const lastSave = useRef(0);
   const playerRef = useRef<HTMLDivElement>(null);
 
@@ -84,11 +120,15 @@ export default function Watch() {
     if (launched.current === play.fileId) return;
     launched.current = play.fileId;
     const episodesJson = JSON.stringify((play.episodes || []).map((e) => ({ id: e.id, season: e.season, episode: e.episode, title: e.title, seasonName: e.seasonName })));
-    VlcPlayer.play({
+    // sottotitoli esterni (.srt accanto al video): VLC li aggiunge alle tracce interne
+    const subsJson = api<Tracks>(`/tracks/${play.fileId}?probe=0`, { timeout: 5000 })
+      .then((t) => JSON.stringify(t.subtitles.filter((s) => s.url).map((s) => ({ url: absolute(s.url!), label: s.label }))))
+      .catch(() => '[]');
+    subsJson.then((subtitles) => VlcPlayer.play({
       url: streamUrl, title: play.title, position: play.position,
       hasNext: !!play.nextFileId, hasPrev: !!play.prevFileId,
-      currentId: play.fileId, seriesTitle: play.seriesTitle || '', episodes: episodesJson,
-    })
+      currentId: play.fileId, seriesTitle: play.seriesTitle || '', episodes: episodesJson, subtitles,
+    }))
       .then((r) => {
         // statistiche: tempo realmente guardato nel lettore nativo
         if (r.watched && r.watched >= 3) {
@@ -108,15 +148,137 @@ export default function Watch() {
       .catch((e) => setError(e?.message || 'Impossibile avviare il lettore'));
   }, [play, streamUrl]);
 
+  /** Avvia (o riavvia da `t` secondi) il flusso rimpacchettato dal server con la traccia audio `ai`. */
+  const startRemux = useCallback(async (ai: number, t: number) => {
+    const p = playRef.current;
+    if (!p) return;
+    const seq = ++remuxSeq.current;
+    try {
+      const r = await api<{ url: string; offset: number }>(`/remux/${p.fileId}?audio=${ai}&start=${Math.max(0, t).toFixed(2)}`);
+      if (seq !== remuxSeq.current || playRef.current !== p) return;
+      modeRef.current = 'remux';
+      offsetRef.current = r.offset;
+      pendingSeek.current = null;
+      setSrc(absolute(r.url));
+    } catch (e) {
+      if (seq === remuxSeq.current) setAudioStatus('Cambio audio non riuscito: ' + (e as Error).message);
+    }
+  }, []);
+
+  /** Passa alla traccia audio `ai` mantenendo il punto di visione. */
+  const applyAudio = useCallback((ai: number) => {
+    const tr = tracksRef.current;
+    const v = videoEl.current;
+    const p = playRef.current;
+    if (!tr || !p || !tr.audio[ai]) return;
+    audioRef.current = ai;
+    setAudioIdx(ai);
+    setAudioStatus('');
+    const friendly = BROWSER_AUDIO.has(tr.audio[ai].codec);
+    if (modeRef.current === 'direct' && v && friendly) {
+      if (nativeAudioSwitch(v, ai, tr.audio.length)) return;
+      if (ai === containerDefault(tr)) return;
+    }
+    if (tr.remux) { startRemux(ai, v ? times(v).t : p.position); return; }
+    setAudioStatus('Nel browser questo file si ascolta solo con la traccia predefinita: per le altre usa l\'app Android o VLC.');
+  }, [startRemux, times]);
+
+  // Lettore web: legge le tracce (al massimo 6 s di attesa), poi sceglie la sorgente: il file originale,
+  // oppure il flusso remux se l'audio scelto non e' quello che il browser riproduce da solo.
+  useEffect(() => {
+    if (!play || isNative) return;
+    let alive = true;
+    let started = false;
+    setTracks(null); setSrc(''); setCues(null); setSubKey(null); setSubStatus(''); setAudioStatus('');
+    tracksRef.current = null;
+    modeRef.current = 'direct'; offsetRef.current = 0; remuxSeq.current++;
+    const startAt = play.position > 5 ? play.position : 0;
+    const direct = absolute(play.streamPath);
+    const startDirect = () => { started = true; pendingSeek.current = startAt || null; setSrc(direct); };
+    const timer = window.setTimeout(() => { if (alive && !started) startDirect(); }, 6000);
+    api<Tracks>(`/tracks/${play.fileId}`).then((tr) => {
+      if (!alive) return;
+      tracksRef.current = tr;
+      setTracks(tr);
+      const ai = tr.audio.length ? initialAudio(tr) : 0;
+      setSubKey(initialSub(tr, tr.audio[ai]?.lang ?? null));
+      audioRef.current = ai;
+      setAudioIdx(ai);
+      if (started) { if (tr.audio.length && ai !== containerDefault(tr)) applyAudio(ai); return; }
+      window.clearTimeout(timer);
+      const a = tr.audio[ai];
+      const directOk = !a || (BROWSER_AUDIO.has(a.codec) && (ai === containerDefault(tr) || hasNativeAudioTracks));
+      if (directOk || !tr.remux) startDirect();
+      else { started = true; startRemux(ai, startAt); }
+    }).catch(() => { if (alive && !started) { window.clearTimeout(timer); startDirect(); } });
+    return () => { alive = false; window.clearTimeout(timer); };
+  }, [play, startRemux, applyAudio]);
+
+  // Sottotitoli scelti -> battute. Quelli interni al video richiedono un'estrazione che puo' essere lunga:
+  // il server risponde 202 finche' non e' pronta e qui si riprova.
+  useEffect(() => {
+    if (!play || isNative || !subKey) { setCues(null); setSubStatus(''); return; }
+    let alive = true;
+    let retry: number | undefined;
+    setCues(null);
+    setSubStatus('');
+    const slow = window.setTimeout(() => { if (alive) setSubStatus('Caricamento dei sottotitoli… la prima volta può richiedere qualche minuto.'); }, 1200);
+    const load = () => {
+      fetch(absolute(`/api/subtitles/${play.fileId}/${subKey}`), { headers: { Authorization: `Bearer ${getToken()}` } })
+        .then(async (r) => {
+          const j = await r.json().catch(() => ({}));
+          if (!alive) return;
+          if (r.status === 202) { retry = window.setTimeout(load, 3000); return; }
+          if (!r.ok) throw new Error(j.error || `Errore ${r.status}`);
+          window.clearTimeout(slow);
+          setCues(j.cues || []);
+          setSubStatus(j.cues?.length ? '' : 'Questi sottotitoli sono vuoti.');
+        })
+        .catch((e) => { if (alive) { window.clearTimeout(slow); setSubStatus('Sottotitoli non disponibili: ' + e.message); } });
+    };
+    load();
+    return () => { alive = false; window.clearTimeout(slow); window.clearTimeout(retry); };
+  }, [play, subKey]);
+
+  // Orologio del film per i controlli: col remux i salti fuori dalla parte gia' caricata riavviano il flusso.
+  clockRef.current = {
+    offset: offsetRef.current,
+    duration: modeRef.current === 'remux' ? tracks?.duration || 0 : 0,
+    seek: (t: number) => {
+      const v = videoEl.current;
+      if (!v) return;
+      if (modeRef.current !== 'remux') { v.currentTime = t; return; }
+      const rel = t - offsetRef.current;
+      for (let i = 0; i < v.buffered.length; i++) {
+        if (rel >= v.buffered.start(i) && rel <= v.buffered.end(i) - 0.5) { v.currentTime = rel; return; }
+      }
+      // fuori dal caricato: nuovo flusso, con una breve attesa per non riavviarlo a ogni pressione di tasto
+      window.clearTimeout(remuxTimer.current);
+      remuxTimer.current = window.setTimeout(() => startRemux(audioRef.current, t), 350);
+    },
+  };
+
+  const chooseSub = (key: string | null) => {
+    setSubKey(key);
+    rememberSub(key ? tracksRef.current?.subtitles.find((s) => s.key === key) || null : null);
+  };
+  const chooseAudio = (ai: number) => {
+    const tr = tracksRef.current;
+    if (tr?.audio[ai]) rememberAudio(tr.audio[ai]);
+    applyAudio(ai);
+  };
+
   // Salvataggio al volo del progresso (web)
   useEffect(() => {
     const onHide = () => {
       const v = videoEl.current;
-      if (play && v && v.duration) saveProgress(play.fileId, v.currentTime, v.duration);
+      if (!play || !v) return;
+      const { t, d } = times(v);
+      if (d) saveProgress(play.fileId, t, d);
     };
     window.addEventListener('pagehide', onHide);
     return () => window.removeEventListener('pagehide', onHide);
-  }, [play]);
+  }, [play, times]);
 
   // Statistiche (web/desktop): conta i secondi di riproduzione e li invia al server
   useEffect(() => {
@@ -174,27 +336,40 @@ export default function Watch() {
   }
 
   const gotoFile = (id: number) => nav(`/watch/${id}`, { replace: true });
+  const statusText = [audioStatus, subStatus].filter(Boolean).join(' ');
 
   return (
     <div className="player" ref={playerRef}>
       <video
         ref={setVideo}
-        src={streamUrl}
+        src={src || undefined}
         autoPlay
         playsInline
-        onLoadedMetadata={(e) => { if (play.position > 5) e.currentTarget.currentTime = play.position; }}
-        onError={() => setFailed(true)}
-        onTimeUpdate={(e) => {
+        onLoadedMetadata={(e) => {
           const v = e.currentTarget;
-          if (Date.now() - lastSave.current > 10000 && v.duration) {
+          if (pendingSeek.current != null) { v.currentTime = pendingSeek.current; pendingSeek.current = null; }
+          // file originale con un audio diverso dal predefinito: API del browser oppure remux
+          const tr = tracksRef.current;
+          if (modeRef.current === 'direct' && tr && tr.audio.length && audioRef.current !== containerDefault(tr)) applyAudio(audioRef.current);
+        }}
+        onError={(e) => {
+          // il browser non decodifica l'audio (AC3, DTS, ...) o il contenitore: si prova col remux del server
+          const v = e.currentTarget;
+          if (!src) return;
+          if (modeRef.current === 'direct' && tracksRef.current?.remux) startRemux(audioRef.current, pendingSeek.current ?? times(v).t);
+          else setFailed(true);
+        }}
+        onTimeUpdate={(e) => {
+          const { t, d } = times(e.currentTarget);
+          if (Date.now() - lastSave.current > 10000 && d) {
             lastSave.current = Date.now();
-            saveProgress(play.fileId, v.currentTime, v.duration);
+            saveProgress(play.fileId, t, d);
           }
         }}
-        onPause={(e) => { const v = e.currentTarget; trackerRef.current?.flush(); if (v.duration) saveProgress(play.fileId, v.currentTime, v.duration); }}
+        onPause={(e) => { const { t, d } = times(e.currentTarget); trackerRef.current?.flush(); if (d) saveProgress(play.fileId, t, d); }}
         onEnded={(e) => {
-          const v = e.currentTarget;
-          saveProgress(play.fileId, v.duration, v.duration);
+          const { d } = times(e.currentTarget);
+          if (d) saveProgress(play.fileId, d, d);
           if (play.nextFileId) gotoFile(play.nextFileId);
           else back();
         }}
@@ -210,6 +385,12 @@ export default function Watch() {
         onBack={back}
         onNext={() => play.nextFileId && gotoFile(play.nextFileId)}
         onGoto={gotoFile}
+        clockRef={clockRef}
+        cues={cues}
+        tracks={tracks ? {
+          audio: tracks.audio, subtitles: tracks.subtitles, audioIndex: audioIdx, subKey,
+          onAudio: chooseAudio, onSub: chooseSub, status: statusText, imageSubs: tracks.imageSubs,
+        } : null}
       />
     </div>
   );

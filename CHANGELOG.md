@@ -3,6 +3,17 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.9.0] - 2026-12-02
+### Aggiunto
+- **Audio e sottotitoli come su Netflix nel lettore web e nell'app desktop**: nuovo pulsante accanto alla velocità con un pannello a due colonne (lingue audio a sinistra, sottotitoli con "Disattivati" a destra). Le tracce hanno nomi in italiano (*Italiano*, *Giapponese (5.1)*, *Inglese (forzati)*...).
+- Sottotitoli interni al video (SRT/ASS/WebVTT, estratti una volta sola con ffmpeg e messi in cache) e **file di sottotitoli accanto al video** su Seafile (`Film.srt`, `Film.ita.srt`, `Film.en.forced.srt`, anche in codifica Windows-1252). Sono disegnati sopra il video, bianchi con contorno, e salgono sopra la barra quando i comandi sono visibili.
+- Cambio della **lingua audio** nel browser: con l'API del browser dove esiste (Safari, app desktop), altrimenti con un flusso del server che copia il video e converte solo l'audio scelto in AAC. Lo stesso flusso fa partire con l'audio anche i file con audio AC3/DTS, che prima nel browser restavano muti o non partivano.
+- **Lingua ricordata**: audio e sottotitoli scelti vengono riapplicati agli episodi e ai film successivi (web, desktop e Android). Con i sottotitoli disattivati si attivano solo i sottotitoli "forzati" nella lingua dell'audio.
+- App Android: i sottotitoli esterni `.srt/.vtt/.ass` accanto al video compaiono nel pannello Audio e sottotitoli di VLC.
+- Nuove API: `GET /api/tracks/:fileId`, `/api/subtitles/:fileId/:key`, `/api/subfile/:fileId/:n`, `/api/remux/:fileId`, `/api/stream/:fileId/remux`.
+### Modificato
+- L'immagine Docker include **ffmpeg** (circa 100 MB in più). Fuori da Docker si può indicare il percorso con `FFMPEG_PATH` / `FFPROBE_PATH`; senza ffmpeg restano disponibili i sottotitoli esterni.
+
 ## [0.8.1] - 2026-11-12
 ### Modificato
 - App Android: un tocco sullo schermo non mette più in pausa: **mostra o nasconde i comandi** (come l'app Netflix). La pausa si fa con il pulsante play/pausa. Il doppio tocco e i gesti restano invariati. Lo stesso vale per il lettore web sui dispositivi touch; con il mouse (computer) il clic continua a mettere in pausa, come Netflix sul browser.

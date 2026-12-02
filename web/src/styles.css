@@ -343,3 +343,28 @@ tr.click:hover td { background: #262626; }
   .rows.over-hero { margin-top: 0; padding-top: 18px; }
   .hero-body { padding-bottom: 20px; }
 }
+
+/* ---- audio e sottotitoli (lettore web/desktop) */
+.nf-menu-tracks { display: flex; gap: 8px; width: min(520px, calc(100vw - 56px)); max-height: min(60vh, 460px); }
+.nf-tr-col { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.nf-tr-col + .nf-tr-col { border-left: 1px solid #333; padding-left: 8px; }
+.nf-tr-col button { background: none; border: 0; color: #cfcfcf; text-align: left; padding: 9px 12px 9px 30px; position: relative; font-size: 1rem; border-radius: 4px; }
+.nf-tr-col button:hover:not(:disabled) { background: #2c2c2c; color: #fff; }
+.nf-tr-col button.on { color: #fff; font-weight: 700; }
+.nf-tr-col button.on::before { content: '✓'; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--red); font-weight: 800; }
+.nf-tr-note { margin: 8px 12px 0; font-size: .8rem; color: #9a9a9a; line-height: 1.35; }
+.nf-subs { position: absolute; left: 5%; right: 5%; bottom: 7%; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; transition: bottom .25s; z-index: 1; }
+.nf-subs.up { bottom: 150px; }
+.nf-subs span { display: block; max-width: 100%; text-align: center; color: #fff; font-size: clamp(1rem, 2.6vw, 2.4rem); font-weight: 600; line-height: 1.25; text-shadow: 0 0 4px #000, 0 0 4px #000, 1px 1px 3px #000; white-space: pre-line; }
+@media (max-height: 500px) {
+  .nf-menu-tracks { max-height: calc(100vh - 110px); }
+  .nf-tr-col button { padding-top: 7px; padding-bottom: 7px; }
+  .nf-subs.up { bottom: 110px; }
+}
+@media (max-width: 700px) {
+  .nf-menu-tracks { flex-direction: column; max-height: 60vh; overflow-y: auto; }
+  .nf-tr-col { overflow: visible; }
+  .nf-tr-col + .nf-tr-col { border-left: 0; padding-left: 0; border-top: 1px solid #333; padding-top: 8px; }
+  .nf-subs.up { bottom: 110px; }
+  .nf-subs span { font-size: clamp(.95rem, 4.2vw, 1.4rem); }
+}

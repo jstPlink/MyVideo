@@ -12,6 +12,7 @@ L'app ascolta su **una sola porta** (8080 nel container, `HOST_PORT` sul NAS, de
 | `REGISTRATION` | `approval` | Dopo il primo utente: `approval` (approva l'admin), `open`, `closed` |
 | `JWT_SECRET` | generato | Segreto dei token; se vuoto e' creato e salvato nel database |
 | `SCAN_INTERVAL_HOURS` | `12` | Rescansione automatica (0 = disattivata) |
+| `FFMPEG_PATH`, `FFPROBE_PATH` | `ffmpeg`, `ffprobe` | Solo fuori da Docker (l'immagine include ffmpeg): percorsi di ffmpeg/ffprobe, usati per audio e sottotitoli nel lettore web, vedi [player.md](player.md#audio-e-sottotitoli) |
 
 Il link Seafile e' una credenziale: non committarlo (il repository e' pubblico), tienilo solo in `.env` o nelle variabili del NAS.
 
