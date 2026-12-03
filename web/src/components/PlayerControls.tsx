@@ -39,6 +39,32 @@ interface Props {
 }
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+/**
+ * Formati dello schermo (come il pulsante formato del lettore Android): come il video riempie lo schermo.
+ * `fit` = object-fit del <video>; `ratio` = proporzione forzata (il video viene stirato in un riquadro centrato).
+ */
+export const ASPECTS: { key: string; label: string; fit?: 'contain' | 'cover' | 'fill'; ratio?: number }[] = [
+  { key: 'fit', label: 'Adatta', fit: 'contain' },
+  { key: 'fill', label: 'Riempi (ritaglia)', fit: 'cover' },
+  { key: 'stretch', label: 'Stira a tutto schermo', fit: 'fill' },
+  { key: '16:9', label: '16:9', ratio: 16 / 9 },
+  { key: '4:3', label: '4:3', ratio: 4 / 3 },
+  { key: '21:9', label: '21:9 (cinema)', ratio: 64 / 27 },
+  { key: '1.85:1', label: '1.85:1', ratio: 1.85 },
+];
+
+/** Applica il formato scelto al <video> (stile in linea + variabile CSS --ar, vedi styles.css). */
+export function applyAspect(v: HTMLVideoElement, key: string) {
+  const a = ASPECTS.find((x) => x.key === key) || ASPECTS[0];
+  if (a.ratio) {
+    v.dataset.ar = 'ratio';
+    v.style.setProperty('--ar', String(a.ratio));
+  } else {
+    v.dataset.ar = a.fit;
+    v.style.removeProperty('--ar');
+  }
+}
 const HIDE_AFTER = 3000;
 /** Il pulsante "Prossimo episodio" compare quando manca meno di questa frazione della durata (8%). */
 export const NEXT_BUTTON_FRACTION = 0.08;
@@ -72,6 +98,7 @@ const P = {
   exitFull: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
   episodes: 'M4 6h16v2H4V6zm0 5h16v2H4v-2zm0 5h10v2H4v-2z',
   subs: 'M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z',
+  aspect: 'M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16.01H3V4.99h18v14.02z',
   turn: 'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z',
 };
 
@@ -87,7 +114,8 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
   const [waiting, setWaiting] = useState(true);
   const [active, setActive] = useState(true);
   const [full, setFull] = useState(false);
-  const [menu, setMenu] = useState<null | 'speed' | 'episodes' | 'tracks'>(null);
+  const [menu, setMenu] = useState<null | 'speed' | 'episodes' | 'tracks' | 'aspect'>(null);
+  const [aspect, setAspect] = useState<string>(() => { try { return sessionStorage.getItem('mv_aspect') || 'fit'; } catch { return 'fit'; } });
   const [subText, setSubText] = useState<Cue[]>([]);
   const [hover, setHover] = useState<null | { x: number; t: number }>(null);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -137,6 +165,16 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoRef]);
+
+  // formato dello schermo: ricordato per la sessione (gli episodi di una serie hanno lo stesso formato)
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v) applyAspect(v, aspect);
+    try { sessionStorage.setItem('mv_aspect', aspect); } catch { /* ignora */ }
+  }, [aspect, videoRef]);
+  const cycleAspect = useCallback(() => {
+    setAspect((cur) => ASPECTS[(ASPECTS.findIndex((a) => a.key === cur) + 1) % ASPECTS.length].key);
+  }, []);
 
   // sottotitoli: battute attive lette dal tempo del video (10 volte al secondo)
   useEffect(() => {
@@ -222,6 +260,7 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
       else if (k === 'ArrowDown') changeVol(-0.1);
       else if (k === 'm' || k === 'M') setMuted((x) => !x);
       else if (k === 'f' || k === 'F') toggleFull();
+      else if (k === 'a' || k === 'A') cycleAspect();
       else if ((k === 'N' || k === 'n') && e.shiftKey && hasNext) onNext();
       else if (/^[0-9]$/.test(k)) { const v = videoRef.current; const total = clockRef.current.duration || (v && Number.isFinite(v.duration) ? v.duration : 0); if (total) clockRef.current.seek((Number(k) / 10) * total); }
       else handled = false;
@@ -229,7 +268,7 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [toggle, seekBy, changeVol, toggleFull, poke, hasNext, onNext, clockRef]);
+  }, [toggle, seekBy, changeVol, toggleFull, cycleAspect, poke, hasNext, onNext, clockRef]);
 
   // barra di avanzamento
   const frac = (e: { clientX: number }) => {
@@ -372,9 +411,10 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
             {episodes.length > 1 && (
               <button className={'nf-btn' + (menu === 'episodes' ? ' on' : '')} onClick={() => { setEpSeason(episodes.find((e) => e.id === currentId)?.season ?? epSeason); setMenu(menu === 'episodes' ? null : 'episodes'); }} title="Episodi" aria-label="Episodi"><Svg d={P.episodes} size={32} /></button>
             )}
-            {tracks && (tracks.audio.length > 1 || tracks.subtitles.length > 0 || !!tracks.imageSubs) && (
+            {tracks && (
               <button className={'nf-btn' + (menu === 'tracks' ? ' on' : '')} onClick={() => setMenu(menu === 'tracks' ? null : 'tracks')} title="Audio e sottotitoli" aria-label="Audio e sottotitoli"><Svg d={P.subs} size={32} /></button>
             )}
+            <button className={'nf-btn' + (menu === 'aspect' ? ' on' : '')} onClick={() => setMenu(menu === 'aspect' ? null : 'aspect')} title="Formato schermo (A)" aria-label="Formato schermo"><Svg d={P.aspect} size={32} /></button>
             <button className={'nf-btn nf-speed' + (menu === 'speed' ? ' on' : '')} onClick={() => setMenu(menu === 'speed' ? null : 'speed')} title="Velocità" aria-label="Velocità">{rate === 1 ? '1x' : `${rate}x`}</button>
             <button className="nf-btn" onClick={toggleFull} title="Schermo intero" aria-label="Schermo intero"><Svg d={full ? P.exitFull : P.full} size={34} /></button>
           </div>
@@ -385,6 +425,15 @@ export default function PlayerControls({ videoRef, containerRef, title, seriesTi
             <h4>Velocità di riproduzione</h4>
             {RATES.map((r) => (
               <button key={r} className={r === rate ? 'on' : ''} onClick={() => setPlaybackRate(r)}>{r === 1 ? 'Normale' : `${r}x`}</button>
+            ))}
+          </div>
+        )}
+
+        {menu === 'aspect' && (
+          <div className="nf-menu nf-menu-speed">
+            <h4>Formato schermo</h4>
+            {ASPECTS.map((a) => (
+              <button key={a.key} className={a.key === aspect ? 'on' : ''} onClick={() => { setAspect(a.key); setMenu(null); }}>{a.label}</button>
             ))}
           </div>
         )}

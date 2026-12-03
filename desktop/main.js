@@ -1,5 +1,5 @@
 // App desktop di MyVideo: finestra Electron che mostra l'interfaccia web del tuo server.
-const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');
@@ -136,6 +136,85 @@ ipcMain.handle('save-server', (e, url) => {
 });
 ipcMain.handle('change-server', () => showSetup());
 ipcMain.handle('retry', () => loadApp());
+
+// ------------------------------------------------------------------ aggiornamento con un click
+
+// Si scaricano solo file delle release del repository (l'elenco arriva dal server, /api/downloads).
+const RELEASE_PREFIX = 'https://github.com/jstPlink/MyVideo/releases/download/';
+let updating = false;
+
+/** Scarica `url` in `dest` riportando l'avanzamento (0-100) alla finestra. */
+async function download(url, dest, sender) {
+  const res = await net.fetch(url, { redirect: 'follow' });
+  if (!res.ok || !res.body) throw new Error(`Download non riuscito (HTTP ${res.status})`);
+  const total = Number(res.headers.get('content-length')) || 0;
+  const out = fs.createWriteStream(dest);
+  let got = 0;
+  let last = -1;
+  try {
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      got += value.length;
+      if (!out.write(Buffer.from(value))) await new Promise((r) => out.once('drain', r));
+      const pct = total ? Math.min(99, Math.floor((got / total) * 100)) : 0;
+      if (pct !== last && !sender.isDestroyed()) { last = pct; sender.send('update-progress', pct); }
+    }
+  } finally {
+    await new Promise((r) => out.end(r));
+  }
+  if (total && got !== total) throw new Error('Download incompleto');
+  if (!sender.isDestroyed()) sender.send('update-progress', 100);
+}
+
+ipcMain.handle('get-version', () => app.getVersion());
+
+ipcMain.handle('install-update', async (e, asset) => {
+  const url = String(asset?.url || '');
+  const name = path.basename(String(asset?.name || ''));
+  if (!url.startsWith(RELEASE_PREFIX) || !name) return { ok: false, error: "Indirizzo dell'aggiornamento non valido" };
+  if (updating) return { ok: false, error: 'Aggiornamento già in corso' };
+  updating = true;
+  try {
+    const dir = path.join(app.getPath('temp'), 'myvideo-update');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, name);
+    await download(url, file, e.sender);
+
+    if (process.platform === 'win32') {
+      // Installer NSIS in modalita' silenziosa nella stessa cartella; --force-run riapre l'app a fine installazione.
+      // /D= deve essere l'ultimo argomento e senza virgolette (anche con spazi): argomenti passati alla lettera,
+      // con il percorso dell'installer tra virgolette come primo elemento della riga di comando.
+      const installDir = path.dirname(process.execPath);
+      spawn(file, ['/S', '--updated', '--force-run', `/D=${installDir}`], {
+        detached: true, stdio: 'ignore', windowsVerbatimArguments: true, argv0: `"${file}"`,
+      }).unref();
+      setTimeout(() => app.quit(), 800);
+      return { ok: true, message: 'Installazione in corso: MyVideo si chiude e si riapre da solo tra qualche secondo.' };
+    }
+    if (process.platform === 'linux' && process.env.APPIMAGE) {
+      // AppImage: si sostituisce il file in uso e si riavvia
+      const target = process.env.APPIMAGE;
+      const tmp = target + '.new';
+      fs.copyFileSync(file, tmp);
+      fs.chmodSync(tmp, 0o755);
+      fs.renameSync(tmp, target);
+      setTimeout(() => { app.relaunch({ execPath: target }); app.exit(0); }, 800);
+      return { ok: true, message: 'Aggiornato: MyVideo si riavvia.' };
+    }
+    // macOS (app non firmata: niente sostituzione automatica) e Linux non AppImage: si apre il file scaricato
+    const err = await shell.openPath(file);
+    if (err) throw new Error(err);
+    return { ok: true, message: process.platform === 'darwin'
+      ? "Aperto il file .dmg: trascina MyVideo in Applicazioni sostituendo la versione attuale, poi riapri l'app."
+      : "File scaricato e aperto: completa l'installazione." };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  } finally {
+    updating = false;
+  }
+});
 
 // ------------------------------------------------------------------ menu
 

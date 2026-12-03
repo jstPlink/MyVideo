@@ -4,7 +4,7 @@ L'APK e' la stessa web UI impacchettata con **Capacitor** (`web/android/`, `appI
 
 ## Come funziona
 
-- Al primo avvio chiede l'**indirizzo del server**: due pulsanti `https://` / `http://` (la scelta viene ricordata) e un campo dove basta scrivere l'host, es. `myvideo.fplinio.it` (https, tunnel Cloudflare) oppure `192.168.1.10:8090` (http, rete locale). Se incolli un indirizzo completo, lo schema scritto prevale. Poi compare il login. Si puo' cambiare da Account o dalla pagina di login ("cambia server").
+- Al primo avvio chiede l'**indirizzo del server**: due pulsanti `https://` / `http://` (la scelta viene ricordata) e un campo dove basta scrivere l'host, es. `myvideo.fplinio.it` (https, tunnel Cloudflare) oppure `192.168.1.10:8090` (http, rete locale). Se incolli un indirizzo completo, lo schema scritto prevale. Poi compare il login. Si puo' cambiare da Impostazioni o dalla pagina di login ("cambia server").
 - L'app carica l'interfaccia dai file locali e parla con il server via API con token Bearer (CORS aperto sulle rotte `/api`). L'origine e' `http://localhost` (`androidScheme: 'http'`) cosi' funzionano sia server http (LAN) che https (Cloudflare).
 - Il router usa gli hash (`#/title/3`) perche' le pagine sono file locali.
 - **Riproduzione**: `Watch.tsx` chiama `VlcPlayer.play({ url, title, position })` (`web/src/native.ts`). Il plugin Java `VlcPlayerPlugin` apre `VlcPlayerActivity`, a schermo intero in orizzontale, con play/pausa, -10 s / +30 s, barra di avanzamento, scelta traccia audio e sottotitoli. Alla chiusura restituisce `{ position, duration }` in secondi; la UI salva l'avanzamento e, a fine episodio, passa al successivo.
@@ -17,7 +17,7 @@ Interfaccia costruita in codice (nessun layout XML) con i comandi di Netflix e i
 
 | Zona | Contenuto |
 |---|---|
-| In alto | freccia indietro, titolo della serie e, sotto, episodio (`S2:E21 - titolo`), formato schermo (cicla Adatta, Schermo intero, Riempi, 16:9, 4:3, Originale) |
+| In alto | freccia indietro, titolo della serie e, sotto, episodio (`S2:E21 - titolo`), **formato schermo** (ogni tocco passa al successivo: Adatta, Schermo intero, Riempi, 16:9, 4:3, Originale, con il nome in sovrimpressione) |
 | Al centro | -10 s, play/pausa grande, +10 s |
 | In basso | tempo trascorso, **barra rossa**, tempo rimanente (un tocco alterna rimanente e durata); sotto, una riga di pulsanti con icona e testo: **Blocca**, **Velocità** (0.5x-2x), **Episodi** (solo serie), **Audio e sottotitoli**, **Prossimo ep.** (se esiste) |
 | Pulsante flottante | "Prossimo episodio": compare quando manca l'**8%** della durata (`NEXT_BUTTON_FRACTION`) |
@@ -52,7 +52,7 @@ La fine viene rilevata in tre modi: evento libVLC `EndReached`; evento `Stopped`
 | Schermata | Indietro |
 |---|---|
 | Dettaglio titolo `/title/:id`, player `/watch/:id` | schermata precedente nella pila (`navigate(-1)`); se la pagina e' stata aperta senza cronologia, Home |
-| Serie, Film, Lista, Cerca, Account, Admin | Home |
+| Serie, Film, Lista, Cerca, Impostazioni, Admin | Home |
 | Home | dialogo "Uscire da MyVideo?" -> *Esci* chiude l'app, *Annulla* (o un altro Indietro) chiude il dialogo |
 
 Il cambio episodio automatico nel player usa `replace`, quindi non riempie la pila: dal player, Indietro porta sempre alla schermata da cui si e' partiti. Sul web il tasto indietro del browser resta quello normale.
@@ -60,6 +60,9 @@ Il cambio episodio automatico nel player usa `replace`, quindi non riempie la pi
 ## Ottenere l'APK
 
 Ogni versione pubblica su GitHub Releases un file `MyVideo-<versione>.apk` (workflow *Release*, job `apk`). Scaricalo dal telefono e installalo (serve consentire le "app da origini sconosciute").
+
+### Aggiornamento con un click
+In **Impostazioni** (menu del profilo → *Impostazioni e account*) il riquadro *Aggiornamenti* confronta la versione dell'app (quella della web UI impacchettata) con l'ultima release (`/api/downloads`). **Aggiorna a vX.Y.Z** usa il plugin nativo `AppUpdatePlugin` (`AppUpdate.install({ url })`, `web/src/update.ts`): scarica l'APK nella cache (`cache/updates/`, eventi `progress` per la barra) seguendo i redirect di GitHub e apre la finestra di installazione di Android tramite `FileProvider`. Serve il permesso `REQUEST_INSTALL_PACKAGES`: la prima volta si apre l'impostazione "Installa app sconosciute" per MyVideo; dopo averla attivata si preme di nuovo *Aggiorna*. Si accettano solo indirizzi `https://github.com/jstPlink/MyVideo/releases/download/...apk`. Dalla 0.10.0 in poi basta un click; la 0.10.0 stessa va installata a mano.
 Gli aggiornamenti si installano sopra la versione precedente perche' l'APK e' firmato sempre con la stessa chiave.
 
 ## Firma

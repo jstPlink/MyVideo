@@ -256,6 +256,10 @@ tr.click:hover td { background: #262626; }
 .player { position: fixed; inset: 0; background: #000; overflow: hidden; }
 .player.nocursor, .player.nocursor * { cursor: none; }
 .player video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; object-fit: contain; }
+.player video[data-ar="cover"] { object-fit: cover; }
+.player video[data-ar="fill"] { object-fit: fill; }
+/* proporzione forzata: riquadro centrato con il rapporto --ar, il video lo riempie */
+.player video[data-ar="ratio"] { object-fit: fill; margin: auto; width: min(100%, calc(100vh * var(--ar))); height: min(100%, calc(100vw / var(--ar))); }
 .nf { position: absolute; inset: 0; color: #fff; user-select: none; -webkit-user-select: none; }
 .nf-surface { position: absolute; inset: 0; }
 .nf-top, .nf-bottom { position: absolute; left: 0; right: 0; transition: opacity .25s; opacity: 0; pointer-events: none; }
@@ -368,3 +372,9 @@ tr.click:hover td { background: #262626; }
   .nf-subs.up { bottom: 110px; }
   .nf-subs span { font-size: clamp(.95rem, 4.2vw, 1.4rem); }
 }
+
+/* Impostazioni: aggiornamento delle app */
+.update-progress { position: relative; height: 26px; background: #333; border-radius: 4px; overflow: hidden; }
+.update-progress i { position: absolute; inset: 0 auto 0 0; background: var(--red); transition: width .3s; }
+.update-progress span { position: relative; display: block; text-align: center; line-height: 26px; font-size: .85rem; font-weight: 600; }
+.update-actions { display: flex; flex-wrap: wrap; gap: 10px; }

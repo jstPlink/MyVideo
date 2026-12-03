@@ -9,7 +9,8 @@ Web app + app Android (APK), il tutto in un singolo container Docker.
 - Pagina **Statistiche**: tempo guardato per giorno e ora, titoli più guardati, cronologia, esportazione CSV/JSON.
 - **Audio e sottotitoli come su Netflix** (web, desktop e Android): scelta della lingua audio, sottotitoli interni o file `.srt` accanto al video, lingua ricordata per gli episodi successivi.
 - Il NAS fa da proxy (HTTP Range) e non ricodifica mai il video: solo per cambiare lingua audio nel browser ffmpeg converte la traccia audio.
-- App desktop (Windows, macOS, Linux) e app Android: si scaricano dalla pagina `/download` del sito o dalle [release](https://github.com/jstPlink/MyVideo/releases).
+- App desktop (Windows, macOS, Linux) e app Android: si scaricano dalla pagina `/download` del sito o dalle [release](https://github.com/jstPlink/MyVideo/releases) e si **aggiornano con un click** dalle Impostazioni.
+- Lettore con **formato schermo** regolabile (Adatta, Riempi, Stira, 16:9, 4:3, 21:9...).
 - L'APK usa libVLC: legge qualsiasi formato (mkv, avi, rmvb, HEVC, AC3...). Sul web servono formati supportati dal browser.
 
 ## Avvio rapido (NAS / Docker)

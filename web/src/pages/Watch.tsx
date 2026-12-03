@@ -57,6 +57,7 @@ export default function Watch() {
   const [cues, setCues] = useState<Cue[] | null>(null);
   const [subStatus, setSubStatus] = useState('');
   const [audioStatus, setAudioStatus] = useState('');
+  const [tracksState, setTracksState] = useState<'loading' | 'ok' | 'error'>('loading');
   const tracksRef = useRef<Tracks | null>(null);
   tracksRef.current = tracks;
   const audioRef = useRef(0);
@@ -189,7 +190,7 @@ export default function Watch() {
     if (!play || isNative) return;
     let alive = true;
     let started = false;
-    setTracks(null); setSrc(''); setCues(null); setSubKey(null); setSubStatus(''); setAudioStatus('');
+    setTracks(null); setSrc(''); setCues(null); setSubKey(null); setSubStatus(''); setAudioStatus(''); setTracksState('loading');
     tracksRef.current = null;
     modeRef.current = 'direct'; offsetRef.current = 0; remuxSeq.current++;
     const startAt = play.position > 5 ? play.position : 0;
@@ -200,6 +201,7 @@ export default function Watch() {
       if (!alive) return;
       tracksRef.current = tr;
       setTracks(tr);
+      setTracksState('ok');
       const ai = tr.audio.length ? initialAudio(tr) : 0;
       setSubKey(initialSub(tr, tr.audio[ai]?.lang ?? null));
       audioRef.current = ai;
@@ -210,7 +212,11 @@ export default function Watch() {
       const directOk = !a || (BROWSER_AUDIO.has(a.codec) && (ai === containerDefault(tr) || hasNativeAudioTracks));
       if (directOk || !tr.remux) startDirect();
       else { started = true; startRemux(ai, startAt); }
-    }).catch(() => { if (alive && !started) { window.clearTimeout(timer); startDirect(); } });
+    }).catch(() => {
+      if (!alive) return;
+      setTracksState('error');
+      if (!started) { window.clearTimeout(timer); startDirect(); }
+    });
     return () => { alive = false; window.clearTimeout(timer); };
   }, [play, startRemux, applyAudio]);
 
@@ -387,10 +393,13 @@ export default function Watch() {
         onGoto={gotoFile}
         clockRef={clockRef}
         cues={cues}
-        tracks={tracks ? {
-          audio: tracks.audio, subtitles: tracks.subtitles, audioIndex: audioIdx, subKey,
-          onAudio: chooseAudio, onSub: chooseSub, status: statusText, imageSubs: tracks.imageSubs,
-        } : null}
+        tracks={{
+          // il pannello c'e' sempre (come nell'app Android), anche con una sola traccia o mentre le tracce si caricano
+          audio: tracks?.audio || [], subtitles: tracks?.subtitles || [], audioIndex: audioIdx, subKey,
+          onAudio: chooseAudio, onSub: chooseSub, imageSubs: tracks?.imageSubs || 0,
+          status: tracksState === 'loading' ? 'Lettura delle tracce…'
+            : tracksState === 'error' ? 'Tracce non disponibili: il video usa la traccia audio predefinita.' : statusText,
+        }}
       />
     </div>
   );

@@ -1,7 +1,81 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, APP_VERSION, getServer, isNative, setServer, setToken } from '../api';
 import { useAuth } from '../auth';
 import ServerInput from '../components/ServerInput';
+import { appKind, compareVersions, desktop, fetchReleases, installedVersion, installUpdate, pickAsset, type ReleaseAsset } from '../update';
+
+/** Aggiornamento dell'app (Android o desktop) con un click. */
+function UpdatePanel() {
+  const [installed, setInstalled] = useState<string | null>(null);
+  const [asset, setAsset] = useState<ReleaseAsset | null>(null);
+  const [latest, setLatest] = useState<string | null>(null);
+  const [state, setState] = useState<'checking' | 'idle' | 'working' | 'done' | 'error'>('checking');
+  const [pct, setPct] = useState(0);
+  const [msg, setMsg] = useState('');
+
+  const check = async () => {
+    setState('checking'); setMsg('');
+    try {
+      const [v, r] = await Promise.all([installedVersion(), fetchReleases()]);
+      setInstalled(v);
+      setLatest(r.latest);
+      setAsset(pickAsset(r));
+      setState('idle');
+    } catch (e) {
+      setState('error'); setMsg('Controllo non riuscito: ' + (e as Error).message);
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { check(); }, []);
+
+  const run = async () => {
+    if (!asset) return;
+    setState('working'); setPct(0); setMsg('');
+    try {
+      setMsg(await installUpdate(asset, setPct));
+      setState('done');
+    } catch (e) {
+      setState('error'); setMsg((e as Error).message);
+    }
+  };
+
+  // app desktop installata prima della 0.10.0: non ha ancora il canale per aggiornarsi da sola
+  const canSelf = appKind === 'android' || !!desktop?.installUpdate;
+  const newer = !!asset && !!installed && compareVersions(asset.version, installed) > 0;
+
+  return (
+    <div className="panel">
+      <h2>Aggiornamenti</h2>
+      <p className="muted">
+        App {appKind === 'android' ? 'Android' : 'desktop'} installata: <b>{installed ? `v${installed}` : 'versione sconosciuta'}</b>
+        {latest && <> · ultima versione: <b>v{latest}</b></>}
+      </p>
+      {state === 'checking' && <p className="muted small">Controllo degli aggiornamenti…</p>}
+      {state !== 'checking' && !asset && state !== 'error' && <p className="muted small">Nessun file per questo dispositivo nell'ultima release.</p>}
+      {state === 'idle' && asset && !newer && installed && <div className="notice ok">L'app è aggiornata.</div>}
+      {state === 'working' && (
+        <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <i style={{ width: `${pct}%` }} />
+          <span>{pct < 100 ? `Download ${pct}%` : "Avvio dell'installazione…"}</span>
+        </div>
+      )}
+      {msg && <div className={'notice ' + (state === 'error' ? 'err' : 'ok')}>{msg}</div>}
+      <div className="update-actions">
+        {asset && (newer || !installed) && canSelf && state !== 'working' && state !== 'done' && (
+          <button className="btn primary" onClick={run}>Aggiorna a v{asset.version}</button>
+        )}
+        {asset && (newer || !installed) && !canSelf && (
+          <a className="btn primary" href={asset.url}>Scarica v{asset.version}</a>
+        )}
+        {asset && !newer && installed && canSelf && state === 'idle' && (
+          <button className="btn secondary" onClick={run}>Reinstalla v{asset.version}</button>
+        )}
+        <button className="btn secondary" onClick={check} disabled={state === 'checking' || state === 'working'}>Controlla di nuovo</button>
+      </div>
+      {!canSelf && <p className="muted small">Questa versione dell'app desktop non si aggiorna da sola: installa la nuova versione una volta, poi basterà un click.</p>}
+    </div>
+  );
+}
 
 export default function Account() {
   const { user, signOut } = useAuth();
@@ -26,7 +100,7 @@ export default function Account() {
 
   return (
     <main className="narrow">
-      <h1>Account</h1>
+      <h1>Impostazioni</h1>
       <p className="muted">{user?.email} · {user?.role === 'admin' ? 'Amministratore' : 'Utente'}</p>
 
       <form onSubmit={change} className="panel">
@@ -45,6 +119,8 @@ export default function Account() {
           <button className="btn secondary" onClick={() => { setServer(server); signOut(); }}>Salva e riaccedi</button>
         </div>
       )}
+
+      {appKind && <UpdatePanel />}
 
       <div className="panel">
         <button className="btn secondary" onClick={signOut}>Esci</button>

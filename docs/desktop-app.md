@@ -16,7 +16,17 @@ Scarica il file per il tuo sistema dalla pagina **/download** del tuo sito MyVid
 
 ## Audio e sottotitoli
 
-Il lettore è quello web ([player.md](player.md#audio-e-sottotitoli)). L'app attiva l'API delle tracce audio di Chromium (`--enable-blink-features=AudioVideoTracks`), così le lingue in formati che Chromium legge (AAC, MP3, Opus...) cambiano all'istante senza passare dal server; per le altre si usa il flusso remux del server.
+Il lettore è quello web ([player.md](player.md#audio-e-sottotitoli)), con il pulsante *Audio e sottotitoli* sempre visibile e il pulsante *Formato schermo*. L'app attiva l'API delle tracce audio di Chromium (`--enable-blink-features=AudioVideoTracks`), così le lingue in formati che Chromium legge (AAC, MP3, Opus...) cambiano all'istante senza passare dal server; per le altre si usa il flusso remux del server.
+
+## Aggiornamento con un click
+
+In **Impostazioni** (menu del profilo → *Impostazioni e account*) il riquadro *Aggiornamenti* mostra la versione dell'app desktop installata e l'ultima release (da `/api/downloads`). **Aggiorna a vX.Y.Z** scarica il file del proprio sistema con la barra di avanzamento (canale IPC `install-update`, eventi `update-progress`) e poi:
+
+- **Windows**: avvia l'installer NSIS in modalità silenziosa nella cartella attuale (`/S --updated --force-run /D=<cartella>`), chiude l'app e la riapre a installazione finita. Le impostazioni e il login restano.
+- **Linux (AppImage)**: sostituisce il file `.AppImage` in uso e riavvia l'app.
+- **macOS**: apre il `.dmg` scaricato; trascina MyVideo in Applicazioni sostituendo quella vecchia (l'app non è firmata, quindi non si può sostituire da sola).
+
+Per sicurezza l'app scarica solo indirizzi `https://github.com/jstPlink/MyVideo/releases/download/...`. Sceglie il file in base a sistema e architettura (`process.platform`, `process.arch`). Le versioni installate prima della **0.10.0** non hanno questo canale: la pagina mostra *Scarica* e va installata a mano una volta.
 
 ## Primo avvio e uso
 
@@ -47,10 +57,10 @@ Se VLC non c'è, viene mostrato un messaggio. L'app accetta di aprire in VLC sol
 
 ## Come funziona (per sviluppatori)
 
-- `main.js`: finestra (sandbox, `contextIsolation`), configurazione, menu, IPC (`get-server`, `save-server`, `change-server`, `retry`, `open-in-vlc`), apertura dei link esterni nel browser di sistema (le navigazioni fuori dal server non avvengono nell'app), istanza singola.
-- `preload.js`: espone `window.myvideoDesktop` alle pagine; la web UI lo usa in `Watch.tsx` per il pulsante VLC.
+- `main.js`: finestra (sandbox, `contextIsolation`), configurazione, menu, IPC (`get-server`, `save-server`, `change-server`, `retry`, `open-in-vlc`, `get-version`, `install-update`), apertura dei link esterni nel browser di sistema (le navigazioni fuori dal server non avvengono nell'app), istanza singola.
+- `preload.js`: espone `window.myvideoDesktop` alle pagine (`platform`, `arch`, `openInVlc`, `getVersion`, `installUpdate`, `onUpdateProgress`); la web UI lo usa in `Watch.tsx` per il pulsante VLC e in `web/src/update.ts` per l'aggiornamento.
 - `pages/setup.html` e `pages/offline.html`: pagine locali di configurazione ed errore.
-- Nessun codice dell'interfaccia è duplicato: la UI arriva dal server, quindi si aggiorna insieme al container Docker; l'app desktop va reinstallata solo se cambia Electron o il comportamento della finestra.
+- Nessun codice dell'interfaccia è duplicato: la UI arriva dal server, quindi si aggiorna insieme al container Docker; l'app desktop va aggiornata (con un click dalle Impostazioni) solo se cambia Electron o il comportamento della finestra.
 
 ### Build locale
 

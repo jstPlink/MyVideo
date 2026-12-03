@@ -54,7 +54,7 @@ export default function Navbar() {
             {menuOpen && (
               <div className="menu" onMouseLeave={() => setMenuOpen(false)}>
                 <div className="menu-email">{user?.email}</div>
-                <Link to="/account">Account e password</Link>
+                <Link to="/account">Impostazioni e account</Link>
                 {!isNative && <Link to="/download">Scarica le app</Link>}
                 {user?.role === 'admin' && <Link to="/admin">Amministrazione</Link>}
                 <button onClick={signOut}>Esci</button>

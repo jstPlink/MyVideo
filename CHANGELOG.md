@@ -3,6 +3,14 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.10.0] - 2026-12-03
+### Aggiunto
+- **Aggiornamento con un click** dalle Impostazioni (menu del profilo → *Impostazioni e account*) nell'app Android e nell'app desktop: mostra la versione installata e l'ultima pubblicata; *Aggiorna* scarica il file della release GitHub con la barra di avanzamento e lo installa. Android apre la finestra di installazione di sistema (la prima volta chiede il permesso "Installa app sconosciute"); Windows installa in silenzio nella stessa cartella e riapre l'app; Linux (AppImage) sostituisce il file e si riavvia; macOS apre il `.dmg`. Le app desktop precedenti alla 0.10.0 vanno aggiornate a mano una volta.
+- **Formato dello schermo** nel lettore web e desktop (nuovo pulsante accanto alla velocità, tasto **A**): Adatta, Riempi (ritaglia), Stira, 16:9, 4:3, 21:9, 1.85:1. La scelta resta per tutta la sessione. Su Android c'era già (icona in alto a destra).
+### Modificato
+- Il pulsante **Audio e sottotitoli** del lettore web/desktop è sempre visibile, come nell'app Android, anche se il file ha una sola traccia audio e nessun sottotitolo, mentre le tracce si caricano o se il server non riesce a leggerle (con un messaggio nel pannello).
+- La pagina Account si chiama ora **Impostazioni**.
+
 ## [0.9.0] - 2026-12-02
 ### Aggiunto
 - **Audio e sottotitoli come su Netflix nel lettore web e nell'app desktop**: nuovo pulsante accanto alla velocità con un pannello a due colonne (lingue audio a sinistra, sottotitoli con "Disattivati" a destra). Le tracce hanno nomi in italiano (*Italiano*, *Giapponese (5.1)*, *Inglese (forzati)*...).
