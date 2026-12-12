@@ -3,6 +3,10 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.11.4] - 2026-12-12
+### Corretto
+- **Avanzamento del download come anello**: durante il download l'icona diventa un anello che si riempie attorno al pulsante, con la percentuale al centro (film ed episodi). Tocco = annulla. In caso di errore compare il messaggio sotto i pulsanti.
+
 ## [0.11.3] - 2026-12-12
 ### Corretto
 - Pulsante di download: l'icona non va piu' a capo ne' si stira sotto *Riprendi* e *La mia lista*; resta tonda, sulla stessa riga, a destra.

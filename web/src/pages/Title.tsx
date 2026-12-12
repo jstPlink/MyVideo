@@ -74,6 +74,7 @@ export default function TitlePage() {
             <button className="btn secondary" onClick={toggleList}>{t.inList ? '✓ Nella mia lista' : '＋ La mia lista'}</button>
             {t.kind === 'movie' && t.files[0] && <DownloadButton cand={cand(t.files[0])} className="push" />}
           </div>
+          {t.kind === 'movie' && t.files[0] && <DownloadBar fileId={t.files[0].id} />}
         </div>
       </section>
 

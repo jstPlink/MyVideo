@@ -21,30 +21,33 @@ export default function DownloadButton({ cand, className = '' }: { cand: Candida
   } else if (st?.state === 'error') {
     icon = ICON_RETRY; title = `Download interrotto: ${st.error}. Tocca per riprovare`; cls = 'err';
   } else if (st) {
-    icon = ICON_STOP; title = 'Download in corso: tocca per annullare'; cls = 'busy';
+    title = 'Download in corso: tocca per annullare'; cls = 'busy';
     action = () => { void cancel(cand.fileId); };
   }
+  const busy = !!st && st.state !== 'error' && !isDownloaded(cand.fileId);
+  const pct = busy && st!.total > 0 ? Math.min(100, Math.round((st!.got / st!.total) * 100)) : 0;
+  const R = 20, C = 2 * Math.PI * R;
   return (
     <button className={`dl-btn ${cls} ${className}`} title={title} aria-label={title}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); action(); }}>
-      {svg(icon)}
+      {busy ? (
+        <>
+          <svg className="dl-ring" viewBox="0 0 44 44" aria-hidden="true">
+            <circle cx="22" cy="22" r={R} fill="none" stroke="#555" strokeWidth="3" />
+            <circle cx="22" cy="22" r={R} fill="none" stroke="var(--red)" strokeWidth="3" strokeLinecap="round"
+              strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} transform="rotate(-90 22 22)" />
+          </svg>
+          <span className="dl-pct">{st!.state === 'queued' ? '…' : `${pct}%`}</span>
+        </>
+      ) : svg(icon)}
     </button>
   );
 }
 
-/** Barra di avanzamento del download (solo mentre scarica o e' in coda). */
+/** Messaggio di errore del download (l'avanzamento e' l'anello attorno all'icona). */
 export function DownloadBar({ fileId, className = '' }: { fileId: number; className?: string }) {
   const { active } = useOffline();
   const st = active.get(fileId);
-  if (!isNative || !st) return null;
-  if (st.state === 'error') {
-    return <div className={`dl-bar err ${className}`}><span>Download non riuscito: {st.error}. Tocca l'icona per riprovare.</span></div>;
-  }
-  const pct = st.total > 0 ? Math.min(100, Math.round((st.got / st.total) * 100)) : 0;
-  return (
-    <div className={`dl-bar ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-      <div className="dl-bar-track"><i style={{ width: `${pct}%` }} /></div>
-      <span>{st.state === 'queued' ? 'In coda…' : `Download ${pct}%`}</span>
-    </div>
-  );
+  if (!isNative || st?.state !== 'error') return null;
+  return <div className={`dl-bar err ${className}`}><span>Download non riuscito: {st.error}. Tocca l'icona per riprovare.</span></div>;
 }
