@@ -3,6 +3,10 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.11.1] - 2026-12-12
+### Modificato
+- **Pulsante di download ridisegnato** (app Android): e' una icona sulla stessa riga di *Riprendi* e *La mia lista*, all'estremita' destra dello schermo. Al tocco compare la **barra di avanzamento** sotto i pulsanti (la percentuale e' scritta una volta sola) e l'icona permette di annullare; a fine download diventa l'icona verde di "scaricato". Stessa cosa per ogni episodio.
+
 ## [0.11.0] - 2026-12-12
 ### Aggiunto
 - **Modalita' offline nell'app Android**: film ed episodi si scaricano sul telefono (pulsante **Scarica** nella pagina del titolo, per ogni episodio, per tutta la stagione o per il film) e si guardano senza connessione, come su Netflix. Nuova sezione **Scaricati** (barra in basso / menu in alto) con download in corso (avanzamento, annulla, riprova), spazio usato e libero, riproduzione, eliminazione di un file o di tutto un titolo. I download riprendono da dove si erano interrotti; i sottotitoli esterni `.srt` vengono scaricati insieme al video.

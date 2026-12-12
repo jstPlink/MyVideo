@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, backdrop, isNative, poster, type FileInfo, type TitleDetail } from '../api';
 import { enqueue, isDownloaded, type Candidate } from '../offline';
-import DownloadButton from '../components/DownloadButton';
+import DownloadButton, { DownloadBar } from '../components/DownloadButton';
 import Row from '../components/Row';
 import ErrorBox from '../components/ErrorBox';
 
@@ -72,7 +72,7 @@ export default function TitlePage() {
               </button>
             )}
             <button className="btn secondary" onClick={toggleList}>{t.inList ? '✓ Nella mia lista' : '＋ La mia lista'}</button>
-            {t.kind === 'movie' && t.files[0] && <DownloadButton cand={cand(t.files[0])} label />}
+            {t.kind === 'movie' && t.files[0] && <DownloadButton cand={cand(t.files[0])} className="push" />}
           </div>
         </div>
       </section>
@@ -106,6 +106,7 @@ export default function TitlePage() {
                   </span>
                 </Link>
                 <DownloadButton cand={cand(f)} />
+                <DownloadBar fileId={f.id} className="ep-bar" />
               </li>
             ))}
           </ol>

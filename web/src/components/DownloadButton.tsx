@@ -1,28 +1,47 @@
 import { isNative } from '../api';
 import { cancel, enqueue, isDownloaded, removeDownloads, useOffline, type Candidate } from '../offline';
 
-/** Scarica / scaricato / annulla, per un file (solo app Android). */
-export default function DownloadButton({ cand, label }: { cand: Candidate; label?: boolean }) {
+const svg = (d: string) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+const ICON_DOWNLOAD = 'M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14';
+const ICON_DONE = 'M5 12.5l4.5 4.5L19 7.5';
+const ICON_STOP = 'M7 7l10 10M17 7L7 17';
+const ICON_RETRY = 'M12 8v5m0 3.5v.01M4 20h16L12 4z';
+
+/** Icona di download: scarica / annulla (durante il download) / scaricato (tocca per eliminare). */
+export default function DownloadButton({ cand, className = '' }: { cand: Candidate; className?: string }) {
   const { active } = useOffline();
   if (!isNative) return null;
   const st = active.get(cand.fileId);
-  const stop = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
-  let icon = '⤓', text = 'Scarica', title = 'Scarica sul telefono', cls = '', action = () => enqueue([cand]);
+  let icon = ICON_DOWNLOAD, title = 'Scarica sul telefono', cls = '', action = () => enqueue([cand]);
   if (isDownloaded(cand.fileId)) {
-    icon = '✓'; text = 'Scaricato'; title = 'Scaricato: tocca per eliminare dal telefono'; cls = 'done';
+    icon = ICON_DONE; title = 'Scaricato: tocca per eliminare dal telefono'; cls = 'done';
     action = () => { if (confirm('Eliminare il video scaricato dal telefono?')) removeDownloads([cand.fileId]); };
+  } else if (st?.state === 'error') {
+    icon = ICON_RETRY; title = `Download interrotto: ${st.error}. Tocca per riprovare`; cls = 'err';
   } else if (st) {
-    if (st.state === 'error') { icon = '!'; text = 'Riprova'; title = `Download interrotto: ${st.error}. Tocca per riprovare`; cls = 'err'; }
-    else {
-      const pct = st.total > 0 ? Math.min(100, Math.round((st.got / st.total) * 100)) : 0;
-      icon = st.state === 'queued' ? '…' : `${pct}%`; text = st.state === 'queued' ? 'In coda' : `${pct}%`; title = 'Tocca per annullare'; cls = 'busy';
-      action = () => { void cancel(cand.fileId); };
-    }
+    icon = ICON_STOP; title = 'Download in corso: tocca per annullare'; cls = 'busy';
+    action = () => { void cancel(cand.fileId); };
   }
   return (
-    <button className={`dl-btn ${cls}${label ? ' labeled' : ''}`} title={title} aria-label={title} onClick={(e) => { stop(e); action(); }}>
-      <span>{label ? `${icon} ${text}` : icon}</span>
+    <button className={`dl-btn ${cls} ${className}`} title={title} aria-label={title}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); action(); }}>
+      {svg(icon)}
     </button>
   );
 }
 
+/** Barra di avanzamento del download (solo mentre scarica o e' in coda). */
+export function DownloadBar({ fileId, className = '' }: { fileId: number; className?: string }) {
+  const { active } = useOffline();
+  const st = active.get(fileId);
+  if (!isNative || !st || st.state === 'error') return null;
+  const pct = st.total > 0 ? Math.min(100, Math.round((st.got / st.total) * 100)) : 0;
+  return (
+    <div className={`dl-bar ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+      <div className="dl-bar-track"><i style={{ width: `${pct}%` }} /></div>
+      <span>{st.state === 'queued' ? 'In coda…' : `Download ${pct}%`}</span>
+    </div>
+  );
+}
