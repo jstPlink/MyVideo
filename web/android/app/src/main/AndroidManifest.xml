@@ -41,6 +41,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- download offline: tiene sveglia la CPU mentre scarica (OfflinePlugin) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- aggiornamento con un click dalle Impostazioni (AppUpdatePlugin) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 </manifest>

@@ -41,7 +41,7 @@ Base: `/api`. Formato JSON. Autenticazione: header `Authorization: Bearer <token
 
 | Metodo | Percorso | Descrizione |
 |---|---|---|
-| POST | `/watch` | `{ sessionId, fileId, startedAt, endedAt, seconds, tz }`: aggiunge secondi guardati a una sessione (la crea se manca) |
+| POST | `/watch` | `{ sessionId, fileId, startedAt, endedAt, seconds, tz }`: aggiunge secondi guardati a una sessione (la crea se manca); `startedAt` fino a 90 giorni indietro (visioni offline inviate in ritardo) |
 | GET | `/stats?range=7d\|30d\|90d\|365d\|all&tz=<minuti>` | Riepilogo, `daily`, `hourly`, `heat` (7x24), `topTitles`, `videos`, `recent` |
 | GET | `/stats/video/:fileId?range=&tz=` | Secondi per giorno di un video |
 | GET | `/stats/export?type=sessions\|daily\|hourly\|videos&format=csv\|json&range=&tz=&all=1` | Download (`all=1` solo admin) |

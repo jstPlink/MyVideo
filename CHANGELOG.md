@@ -3,6 +3,14 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.11.0] - 2026-12-12
+### Aggiunto
+- **Modalita' offline nell'app Android**: film ed episodi si scaricano sul telefono (pulsante **Scarica** nella pagina del titolo, per ogni episodio, per tutta la stagione o per il film) e si guardano senza connessione, come su Netflix. Nuova sezione **Scaricati** (barra in basso / menu in alto) con download in corso (avanzamento, annulla, riprova), spazio usato e libero, riproduzione, eliminazione di un file o di tutto un titolo. I download riprendono da dove si erano interrotti; i sottotitoli esterni `.srt` vengono scaricati insieme al video.
+- **Statistiche e progressi anche offline**: il tempo guardato e il punto di visione di un video visto senza rete restano sul dispositivo in una coda e vengono inviati da soli appena il server e' raggiungibile (all'avvio, quando torna la rete, ogni minuto, a fine visione). Il server accetta ora visioni fino a 90 giorni indietro (prima 7).
+- Senza server raggiungibile l'app si apre direttamente su *Scaricati* con l'ultimo utente noto; appena il server risponde torna normale.
+### Modificato
+- Se un file e' scaricato, il lettore usa la copia sul telefono anche online (nessun consumo di rete); episodi e "prossimo episodio" arrivano dal server se raggiungibile, altrimenti dai soli episodi scaricati.
+
 ## [0.10.0] - 2026-12-03
 ### Aggiunto
 - **Aggiornamento con un click** dalle Impostazioni (menu del profilo → *Impostazioni e account*) nell'app Android e nell'app desktop: mostra la versione installata e l'ultima pubblicata; *Aggiorna* scarica il file della release GitHub con la barra di avanzamento e lo installa. Android apre la finestra di installazione di sistema (la prima volta chiede il permesso "Installa app sconosciute"); Windows installa in silenzio nella stessa cartella e riapre l'app; Linux (AppImage) sostituisce il file e si riavvia; macOS apre il `.dmg`. Le app desktop precedenti alla 0.10.0 vanno aggiornate a mano una volta.

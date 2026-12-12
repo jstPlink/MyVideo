@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, backdrop, poster, type TitleDetail } from '../api';
+import { api, backdrop, isNative, poster, type FileInfo, type TitleDetail } from '../api';
+import { enqueue, isDownloaded, type Candidate } from '../offline';
+import DownloadButton from '../components/DownloadButton';
 import Row from '../components/Row';
 import ErrorBox from '../components/ErrorBox';
 
@@ -38,6 +40,12 @@ export default function TitlePage() {
   const resumeFile = t.files.find((f) => f.id === t.resume?.fileId);
   const resumeLabel = t.resume && t.resume.position > 15 ? 'Riprendi' : 'Riproduci';
 
+  const cand = (f: FileInfo): Candidate => ({
+    fileId: f.id, titleId: t.id, titleName: t.name, kind: t.kind, season: f.season, episode: f.episode,
+    epTitle: f.title, seasonName: seasonName(f.season ?? 1), ext: f.ext, size: f.size, poster: t.poster,
+  });
+  const missing = eps.filter((f) => !isDownloaded(f.id));
+
   const toggleList = async () => {
     const r = await api<{ inList: boolean }>(`/mylist/${t.id}`, { method: 'POST', body: {} });
     setT({ ...t, inList: r.inList });
@@ -64,6 +72,7 @@ export default function TitlePage() {
               </button>
             )}
             <button className="btn secondary" onClick={toggleList}>{t.inList ? '✓ Nella mia lista' : '＋ La mia lista'}</button>
+            {t.kind === 'movie' && t.files[0] && <DownloadButton cand={cand(t.files[0])} label />}
           </div>
         </div>
       </section>
@@ -76,6 +85,9 @@ export default function TitlePage() {
               <select value={season ?? 1} onChange={(e) => setSeason(Number(e.target.value))} aria-label="Stagione">
                 {seasons.map((s) => <option key={s} value={s}>{seasonName(s)}</option>)}
               </select>
+            )}
+            {isNative && missing.length > 0 && (
+              <button className="btn mini secondary" onClick={() => enqueue(missing.map(cand))}>⤓ Scarica {seasons.length > 1 ? 'la stagione' : 'tutti'} ({missing.length})</button>
             )}
           </div>
           <ol>
@@ -93,6 +105,7 @@ export default function TitlePage() {
                     <span className="ep-file">{f.ext.toUpperCase()} · {fmtSize(f.size)}</span>
                   </span>
                 </Link>
+                <DownloadButton cand={cand(f)} />
               </li>
             ))}
           </ol>

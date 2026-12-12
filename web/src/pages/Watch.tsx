@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { absolute, api, getServer, getToken, isNative } from '../api';
+import { absolute, api, getToken, isNative } from '../api';
 import { VlcPlayer } from '../native';
-import { WatchTracker, newSessionId, sendWatch } from '../watch';
+import { WatchTracker, flushQueue, newSessionId, pendingProgress, saveProgress, sendWatch } from '../watch';
+import { getOffline, titleItems, toFileUrl, type OfflineItem } from '../offline';
 import PlayerControls, { type Episode, type MediaClock } from '../components/PlayerControls';
 import { BROWSER_AUDIO, containerDefault, initialAudio, initialSub, rememberAudio, rememberSub, type Cue, type Tracks } from '../tracks';
 
@@ -13,6 +14,22 @@ interface Play {
   fileId: number; titleId: number; ext: string; name: string; kind: string; title: string;
   streamPath: string; position: number; nextFileId: number | null; prevFileId: number | null;
   seriesTitle: string | null; episodes: Episode[];
+  localUrl?: string; localSubs?: { url: string; label: string }[]; // file scaricato (modalita' offline)
+}
+
+/** Dati di riproduzione ricavati dal solo dispositivo (senza server): vale per i file scaricati. */
+function localPlay(it: OfflineItem): Play {
+  const list = titleItems(it.titleId);
+  const i = list.findIndex((x) => x.fileId === it.fileId);
+  return {
+    fileId: it.fileId, titleId: it.titleId, ext: it.ext, name: it.name, kind: it.kind, title: it.title,
+    streamPath: '', position: pendingProgress(it.fileId)?.position ?? (it.completed ? 0 : it.position),
+    nextFileId: it.kind === 'series' ? list[i + 1]?.fileId ?? null : null,
+    prevFileId: it.kind === 'series' ? list[i - 1]?.fileId ?? null : null,
+    seriesTitle: it.kind === 'series' ? it.titleName : null,
+    episodes: it.kind === 'series' ? list.map((x) => ({ id: x.fileId, season: x.season ?? 1, episode: x.episode, title: x.epTitle, seasonName: x.seasonName })) : [],
+    localUrl: toFileUrl(it.path), localSubs: it.subs.map((s) => ({ url: toFileUrl(s.path), label: s.label })),
+  };
 }
 
 // Formati che nessun browser riproduce: si passa direttamente a VLC.
@@ -26,16 +43,6 @@ function nativeAudioSwitch(v: HTMLVideoElement, index: number, count: number): b
   return true;
 }
 const hasNativeAudioTracks = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
-
-function saveProgress(fileId: number, position: number, duration: number) {
-  if (!getToken()) return;
-  fetch(getServer() + '/api/progress', {
-    method: 'POST',
-    keepalive: true,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-    body: JSON.stringify({ fileId, position, duration }),
-  }).catch(() => {});
-}
 
 export default function Watch() {
   const { fileId } = useParams();
@@ -104,7 +111,13 @@ export default function Watch() {
 
   useEffect(() => {
     setPlay(null); setError(''); setFailed(false);
-    api<Play>(`/play/${fileId}`).then(setPlay).catch((e) => setError(e.message));
+    const local = isNative ? getOffline(Number(fileId)) : null;
+    // file scaricato: si usa la copia sul dispositivo; il server (se raggiungibile) da' episodi e prossimo episodio aggiornati
+    api<Play>(`/play/${fileId}`, { timeout: local ? 4000 : undefined })
+      .then((p) => (local ? { ...p, localUrl: toFileUrl(local.path), localSubs: local.subs.map((s) => ({ url: toFileUrl(s.path), label: s.label })), position: pendingProgress(p.fileId)?.position ?? p.position } : p))
+      .catch((e) => { if (!local) throw e; return localPlay(local); })
+      .then(setPlay)
+      .catch((e) => setError(e.message));
   }, [fileId]);
 
   playRef.current = play;
@@ -122,11 +135,13 @@ export default function Watch() {
     launched.current = play.fileId;
     const episodesJson = JSON.stringify((play.episodes || []).map((e) => ({ id: e.id, season: e.season, episode: e.episode, title: e.title, seasonName: e.seasonName })));
     // sottotitoli esterni (.srt accanto al video): VLC li aggiunge alle tracce interne
-    const subsJson = api<Tracks>(`/tracks/${play.fileId}?probe=0`, { timeout: 5000 })
-      .then((t) => JSON.stringify(t.subtitles.filter((s) => s.url).map((s) => ({ url: absolute(s.url!), label: s.label }))))
-      .catch(() => '[]');
+    const subsJson = play.localUrl
+      ? Promise.resolve(JSON.stringify(play.localSubs || []))
+      : api<Tracks>(`/tracks/${play.fileId}?probe=0`, { timeout: 5000 })
+        .then((t) => JSON.stringify(t.subtitles.filter((s) => s.url).map((s) => ({ url: absolute(s.url!), label: s.label }))))
+        .catch(() => '[]');
     subsJson.then((subtitles) => VlcPlayer.play({
-      url: streamUrl, title: play.title, position: play.position,
+      url: play.localUrl || streamUrl, title: play.title, position: play.position,
       hasNext: !!play.nextFileId, hasPrev: !!play.prevFileId,
       currentId: play.fileId, seriesTitle: play.seriesTitle || '', episodes: episodesJson, subtitles,
     }))
@@ -139,6 +154,7 @@ export default function Watch() {
           });
         }
         if (r.duration > 0) saveProgress(play.fileId, r.position, r.duration);
+        void flushQueue(); // visioni fatte offline: partono ora se il server e' raggiungibile
         const done = r.duration > 0 && (r.position / r.duration > 0.92 || r.duration - r.position < 90);
         const go = (id: number) => navRef.current(`/watch/${id}`, { replace: true });
         if (r.goto) go(r.goto);

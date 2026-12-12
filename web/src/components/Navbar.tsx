@@ -37,6 +37,7 @@ export default function Navbar() {
           <NavLink to="/browse/series">Serie TV</NavLink>
           <NavLink to="/browse/movie">Film</NavLink>
           <NavLink to="/list">La mia lista</NavLink>
+          {isNative && <NavLink to="/offline">Scaricati</NavLink>}
         </nav>
         <div className="nav-right">
           <form onSubmit={submit} className={'search' + (searchOpen ? ' open' : '')}>
@@ -69,6 +70,7 @@ export default function Navbar() {
         <NavLink to="/browse/movie"><span>▶</span>Film</NavLink>
         <NavLink to="/list"><span>＋</span>Lista</NavLink>
         <NavLink to="/search"><span>⌕</span>Cerca</NavLink>
+        {isNative && <NavLink to="/offline"><span>⤓</span>Scaricati</NavLink>}
       </nav>
     </>
   );

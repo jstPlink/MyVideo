@@ -9,6 +9,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(VlcPlayerPlugin.class);
         registerPlugin(AppUpdatePlugin.class);
+        registerPlugin(OfflinePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

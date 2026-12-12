@@ -53,4 +53,5 @@ SELECT datetime(started_at/1000, 'unixepoch') AS inizio, title_name, ep_label, R
 ## Limiti
 - Lo storico parte dall'aggiornamento 0.7.0: le visioni precedenti non si possono ricostruire.
 - Se il browser viene chiuso di colpo, si può perdere l'ultimo mezzo minuto non ancora inviato.
+- **Visioni offline** (app Android, video scaricati): se il server non e' raggiungibile i secondi e il punto di visione restano in una coda sul dispositivo (`mv_sync_queue`) e vengono inviati appena possibile; il server accetta visioni fino a 90 giorni indietro e distribuisce i secondi nei giorni/ore in cui sono stati davvero guardati (`startedAt`/`endedAt` originali). Vedi [android-app.md](android-app.md).
 - Sull'app Android i secondi vengono inviati alla chiusura del lettore: se l'app viene terminata dal sistema durante la riproduzione quella sessione non viene registrata.

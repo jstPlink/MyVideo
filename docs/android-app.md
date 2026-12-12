@@ -45,6 +45,18 @@ I comandi si nascondono dopo 4 s in riproduzione e restano visibili in pausa.
 ### Fine episodio
 La fine viene rilevata in tre modi: evento libVLC `EndReached`; evento `Stopped` entro 3 s dalla fine; controllo di sicurezza ogni secondo (`endWatch`) che chiude il lettore se lo stato è Ended/Stopped/Error vicino alla fine oppure se, negli ultimi 45 s di video, il tempo non avanza da 4 s (in pausa non scatta). Serve perché libVLC non sempre invia `EndReached`. Il lettore somma anche i secondi realmente guardati (`watchTick`, solo in primo piano) per le statistiche.
 
+## Modalita' offline (download)
+
+Solo nell'app Android. Il plugin nativo `OfflinePlugin` (`web/src/offline.ts`) scarica i file da `/api/stream/:id` in `files/offline/<fileId>.<ext>` (memoria privata dell'app, non visibile ad altre app e cancellata con la disinstallazione). Il download usa un `.part` con header `Range`, quindi dopo un'interruzione (rete, app chiusa) *Riprova* riparte dal punto raggiunto; tiene un wake lock durante il trasferimento. La coda e' sequenziale (un file alla volta).
+
+- **Dove**: pulsante *Scarica* nella pagina del titolo (film; ogni episodio; *Scarica la stagione*). Un tocco su un file scaricato lo elimina, su uno in corso lo annulla. La sezione **Scaricati** (`/offline`) mostra download in corso, spazio, file per titolo (locandina in cache locale) e permette di riprodurre/eliminare.
+- **Dati**: l'elenco (metadati, percorso, punto di visione) e' in `localStorage` (`mv_offline`); `reconcile()` lo allinea ai file davvero presenti. I sottotitoli esterni sono salvati come `<id>.sN.srt` e passati a VLC come `file://`.
+- **Riproduzione**: `Watch.tsx` usa `file://...` se il file e' scaricato. Con server raggiungibile prende da `/api/play/:id` episodi e prossimo episodio (con timeout di 4 s); senza server costruisce tutto dai file scaricati (`localPlay`: prossimo/precedente = episodi scaricati dello stesso titolo).
+- **Senza server**: all'avvio, se `/auth/me` non risponde e c'e' un utente salvato (`mv_user`), l'app entra comunque (`offline` in `auth.tsx`) e apre *Scaricati*; ogni 20 s riprova a raggiungere il server.
+- **Statistiche e progressi**: `web/src/watch.ts` mette in coda (`mv_sync_queue`) le richieste `POST /api/watch` e `POST /api/progress` che non arrivano (errore di rete o 5xx) e le reinvia con `flushQueue()` all'avvio, all'evento `online`, ogni 60 s e a fine visione. Le sessioni hanno un `sessionId` fisso, quindi un reinvio non raddoppia i secondi. Per i progressi resta in coda solo l'ultimo punto di ogni file. Vedi [statistiche](statistics.md).
+
+Limiti: i sottotitoli interni al video funzionano (sono nel file), ma non c'e' scarico separato di altre tracce; non e' prevista l'eliminazione automatica dopo la visione.
+
 ## Tasto Indietro (navigazione a pila)
 
 `web/src/components/BackHandler.tsx` intercetta il tasto indietro di Android (`@capacitor/app`, evento `backButton`) e applica queste regole in base alla schermata corrente:

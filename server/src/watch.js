@@ -41,6 +41,7 @@ const epLabel = (f) => (f.kind === 'series' && f.season != null && f.episode != 
 export const watchRouter = express.Router();
 
 // Registra secondi guardati: { sessionId, fileId, startedAt, endedAt, seconds, tz }
+// Le visioni offline (app Android) arrivano in ritardo, quando il telefono torna online: si accettano fino a 90 giorni indietro.
 // Il web invia piccoli incrementi durante la riproduzione; l'app Android un solo invio alla chiusura del lettore.
 watchRouter.post('/', requireAuth, (req, res) => {
   const b = req.body || {};
@@ -55,7 +56,7 @@ watchRouter.post('/', requireAuth, (req, res) => {
   if (!Number.isFinite(seconds) || seconds <= 0) return res.status(400).json({ error: 'seconds non valido' });
 
   endedAt = Math.min(endedAt, now + 60000);
-  startedAt = Math.max(Math.min(startedAt, endedAt), now - 7 * 86400000);
+  startedAt = Math.max(Math.min(startedAt, endedAt), now - 90 * 86400000);
   seconds = Math.min(seconds, Math.max(1, (endedAt - startedAt) / 1000 + 5), 6 * 3600);
 
   const f = db.prepare(`SELECT f.id, f.name, f.title_id, f.season, f.episode, t.name AS title_name, t.kind
