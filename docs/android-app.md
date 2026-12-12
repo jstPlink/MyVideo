@@ -77,25 +77,14 @@ Ogni versione pubblica su GitHub Releases un file `MyVideo-<versione>.apk` (work
 In **Impostazioni** (menu del profilo → *Impostazioni e account*) il riquadro *Aggiornamenti* confronta la versione dell'app (quella della web UI impacchettata) con l'ultima release (`/api/downloads`). **Aggiorna a vX.Y.Z** usa il plugin nativo `AppUpdatePlugin` (`AppUpdate.install({ url })`, `web/src/update.ts`): scarica l'APK nella cache (`cache/updates/`, eventi `progress` per la barra) seguendo i redirect di GitHub e apre la finestra di installazione di Android tramite `FileProvider`. Serve il permesso `REQUEST_INSTALL_PACKAGES`: la prima volta si apre l'impostazione "Installa app sconosciute" per MyVideo; dopo averla attivata si preme di nuovo *Aggiorna*. Si accettano solo indirizzi `https://github.com/jstPlink/MyVideo/releases/download/...apk`. Dalla 0.10.0 in poi basta un click; la 0.10.0 stessa va installata a mano.
 Gli aggiornamenti si installano sopra la versione precedente perche' l'APK e' firmato sempre con la stessa chiave.
 
-## Firma
+## Build e firma (in locale)
 
-Il job usa un keystore salvato nei secrets del repository: `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Senza questi segreti firma con la chiave di debug (l'APK si installa ma ogni build ha una firma diversa: per aggiornare bisogna disinstallare).
-Per crearli una volta sola: `.\scripts\setup-android-signing.ps1` (PowerShell; genera il keystore in `../MyVideo-keystore/` e imposta i secrets con `gh`). Se la release e' gia' stata pubblicata prima di averli impostati, rilancia il workflow *Release* di quel tag: l'APK verra' ricostruito e sostituito.
+L'APK **non si compila su GitHub**: lo fa `scripts/build-apk.sh` sul PC dello sviluppatore (piu' veloce) e `scripts/publish.sh` lo carica nella release `vX.Y.Z` come `MyVideo-<versione>.apk` (output in `dist-apk/`, ignorato da git). Il workflow *Release* produce solo release, immagine Docker e installer desktop.
+
+La firma usa un **keystore fisso** in `../MyVideo-keystore/` (cartella accanto al repository, mai committata): `myvideo-release.keystore` (alias `myvideo`) e `PASSWORD.txt`. Essendo sempre la stessa chiave, ogni APK si installa sopra il precedente (anche con *Aggiorna* dall'app) mantenendo dati e login. Il percorso si puo' cambiare con `KEYSTORE_DIR`. Per crearlo su un altro PC: `keytool -genkeypair -keystore myvideo-release.keystore -alias myvideo -keyalg RSA -keysize 2048 -validity 10000` e scrivere la password in `PASSWORD.txt` (riga `password store/chiave: ...`).
 **Conserva una copia del keystore**: se lo perdi, gli utenti dovranno disinstallare e reinstallare l'app.
 
-## Build locale (opzionale)
-
-Servono JDK 21 e Android SDK.
-
-```bash
-cd web
-npm ci && npm run build
-npx cap sync android
-cd android && APP_VERSION=$(cat ../../VERSION) ./gradlew assembleRelease
-# APK: app/build/outputs/apk/release/app-release.apk (firmato con la chiave di debug se KEYSTORE_FILE non e' impostato)
-```
-
-La versione dell'app (`versionName`) viene dalla variabile `APP_VERSION`; `versionCode = major*10000 + minor*100 + patch`.
+Servono JDK 21 e Android SDK (`web/android/local.properties` con `sdk.dir`). Comando: `bash scripts/build-apk.sh` (esegue `npm ci`, build web, `cap sync` e `gradlew assembleRelease`; `versionName` da `VERSION`, `versionCode = major*10000 + minor*100 + patch`).
 
 ## Icone
 

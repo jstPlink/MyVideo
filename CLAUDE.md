@@ -8,8 +8,8 @@ Gira in Docker su NAS, su una sola porta; Cloudflare Tunnel e' configurato dall'
    (aggiorna `VERSION`, `server/package.json`, `web/package.json`).
 2. **Aggiungi la sezione `## [X.Y.Z] - AAAA-MM-GG` in `CHANGELOG.md`.**
 3. **Aggiorna la documentazione in `docs/`** (e `README.md` se serve) in modo che descriva come funziona l'app *dopo* la modifica.
-4. Committa, poi pubblica con `bash scripts/publish.sh`: crea il tag `vX.Y.Z` e fa push su GitHub.
-   Il tag avvia il workflow Release (release GitHub, immagine Docker su ghcr.io, APK).
+4. Committa, poi pubblica con `bash scripts/publish.sh`: compila l'APK **in locale** (keystore fisso in `../MyVideo-keystore/`), crea il tag `vX.Y.Z`, fa push e carica l'APK nella release.
+   Il tag avvia il workflow Release (release GitHub, immagine Docker su ghcr.io, installer desktop; l'APK non si compila su GitHub).
 5. Il hook `.githooks/pre-commit` verifica i punti 1-3 (si attiva con `git config core.hooksPath .githooks`).
 
 ## Sicurezza

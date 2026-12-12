@@ -19,3 +19,4 @@ web/android/capacitor-cordova-android-plugins/
 *.jks
 data-test*/
 data-test*.log
+dist-apk/

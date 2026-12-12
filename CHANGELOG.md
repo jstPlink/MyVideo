@@ -3,6 +3,10 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.11.2] - 2026-12-12
+### Modificato
+- **L'APK si compila in locale**, non piu' su GitHub: `scripts/build-apk.sh` lo firma con un keystore fisso (fuori dal repository) e `scripts/publish.sh` lo carica nella release. Risparmia i tempi della CI e, soprattutto, la firma resta sempre la stessa: gli aggiornamenti si installano sopra la versione precedente senza perdere dati (prima ogni build di GitHub aveva una chiave di debug diversa). Chi ha la 0.11.0/0.11.1 deve reinstallare una volta.
+
 ## [0.11.1] - 2026-12-12
 ### Modificato
 - **Pulsante di download ridisegnato** (app Android): e' una icona sulla stessa riga di *Riprendi* e *La mia lista*, all'estremita' destra dello schermo. Al tocco compare la **barra di avanzamento** sotto i pulsanti (la percentuale e' scritta una volta sola) e l'icona permette di annullare; a fine download diventa l'icona verde di "scaricato". Stessa cosa per ogni episodio.
