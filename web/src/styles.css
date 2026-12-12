@@ -402,3 +402,11 @@ tr.click:hover td { background: #262626; }
 .dl-bar-track i { display: block; height: 100%; background: var(--red); transition: width .4s; }
 .episodes li { position: relative; flex-wrap: wrap; }
 .dl-bar.ep-bar { flex: 0 0 100%; margin: 0 12px 10px; }
+.dl-btn { box-sizing: border-box; flex: 0 0 44px; width: 44px; height: 44px; min-width: 0; padding: 0; align-self: center; aspect-ratio: 1; }
+.dl-btn svg { display: block; flex: none; }
+.dl-btn.push { margin-left: auto; }
+.hero-actions:has(.dl-btn) { flex-wrap: nowrap; align-items: center; }
+.hero-actions:has(.dl-btn) .btn { flex: 0 1 auto; min-width: 0; white-space: nowrap; padding: 10px 16px; font-size: .95rem; }
+.dl-bar { width: 100%; box-sizing: border-box; font-size: .9rem; color: #fff; }
+.dl-bar.err { color: #ffb020; }
+.dl-bar-track { height: 6px; }

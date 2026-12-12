@@ -36,7 +36,10 @@ export default function DownloadButton({ cand, className = '' }: { cand: Candida
 export function DownloadBar({ fileId, className = '' }: { fileId: number; className?: string }) {
   const { active } = useOffline();
   const st = active.get(fileId);
-  if (!isNative || !st || st.state === 'error') return null;
+  if (!isNative || !st) return null;
+  if (st.state === 'error') {
+    return <div className={`dl-bar err ${className}`}><span>Download non riuscito: {st.error}. Tocca l'icona per riprovare.</span></div>;
+  }
   const pct = st.total > 0 ? Math.min(100, Math.round((st.got / st.total) * 100)) : 0;
   return (
     <div className={`dl-bar ${className}`} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
