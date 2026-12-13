@@ -8,6 +8,7 @@ import { apiRouter } from './api.js';
 import { adminRouter } from './admin.js';
 import { watchRouter, statsRouter } from './watch.js';
 import { downloadsRouter } from './downloads.js';
+import { vaultRouter, runVaultScan } from './vault.js';
 import { runScan } from './scanner.js';
 import { seafileConfigured } from './seafile.js';
 import { fetchPendingMetadata } from './tmdb.js';
@@ -20,7 +21,7 @@ app.use(express.json({ limit: '100kb' }));
 // CORS: l'app Android (origine http://localhost) parla con questo server via Bearer token.
 app.use('/api', (req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Range');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Range, X-Vault-Token');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
@@ -42,6 +43,7 @@ app.use('/api/downloads', downloadsRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/watch', watchRouter);
 app.use('/api/stats', statsRouter);
+app.use('/api/vault', vaultRouter);
 app.use('/api', apiRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Non trovato' }));
 
@@ -74,7 +76,7 @@ server.requestTimeout = 0; // lo streaming di film lunghi non deve scadere
 const titles = db.prepare('SELECT COUNT(*) AS n FROM titles').get().n;
 setTimeout(() => { if (seafileConfigured()) runScan(); else fetchPendingMetadata(); }, titles ? 15000 : 1000);
 if (config.scanIntervalHours > 0) {
-  setInterval(() => { if (seafileConfigured()) runScan(); }, config.scanIntervalHours * 3600 * 1000).unref();
+  setInterval(() => { if (seafileConfigured()) runScan(); runVaultScan(); }, config.scanIntervalHours * 3600 * 1000).unref();
 }
 
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); process.exit(0); });

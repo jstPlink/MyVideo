@@ -20,6 +20,7 @@ Il server e' JavaScript ESM senza build. `node:sqlite` e' incluso in Node: nessu
 | `auth.js` | Registrazione/login/cambio password, JWT, limitatore tentativi |
 | `api.js` | Home, titoli, lista, avanzamento, `play`, `stream` |
 | `admin.js` | Utenti, scansione, chiave TMDB, forzature cartelle |
+| `vault.js`, `vault-library.js` | [Sezione privata](private.md): accesso, scansione, miniature, riproduzione (tabelle `vault_items`, `vault_progress`) |
 | `seafile.js` | Elenco cartelle, risoluzione link di download, proxy Range |
 | `media.js` | Tracce audio/sottotitoli (ffprobe, cache `media_info`), sottotitoli esterni ed estratti (cache `DATA_DIR/subs`), flusso remux con l'audio scelto |
 | `parser.js` | Pulizia nomi (titolo, anno, episodio, stagione) |

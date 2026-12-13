@@ -20,8 +20,14 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const publicUser = (u) => ({ id: u.id, email: u.email, role: u.role, status: u.status });
 
-export function signToken(user, typ = 'access', expiresIn = '30d') {
-  return jwt.sign({ sub: user.id, tv: user.token_version, typ }, SECRET, { expiresIn });
+export function signToken(user, typ = 'access', expiresIn = '30d', extra = {}) {
+  return jwt.sign({ ...extra, sub: user.id, tv: user.token_version, typ }, SECRET, { expiresIn });
+}
+
+/** Verifica un token di un dato tipo: { user, claims } oppure null. */
+export function verifyToken(token, typ) {
+  const user = userFromToken(token, typ);
+  return user ? { user, claims: jwt.decode(token) } : null;
 }
 
 function userFromToken(token, typ) {
@@ -62,16 +68,17 @@ export function requireAdmin(req, res, next) {
 
 // Limitatore di tentativi di login (in memoria).
 const attempts = new Map();
-function tooMany(key) {
+export function tooMany(key) {
   const a = attempts.get(key);
   return a && a.count >= 8 && Date.now() - a.first < 15 * 60 * 1000;
 }
-function fail(key) {
+export function fail(key) {
   const a = attempts.get(key);
   if (!a || Date.now() - a.first > 15 * 60 * 1000) attempts.set(key, { count: 1, first: Date.now() });
   else a.count++;
 }
-const clientIp = (req) => req.headers['cf-connecting-ip'] || req.ip;
+export const succeed = (key) => attempts.delete(key);
+export const clientIp = (req) => req.headers['cf-connecting-ip'] || req.ip;
 
 export const userCount = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n;
 

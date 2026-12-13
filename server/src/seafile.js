@@ -3,15 +3,19 @@ import { config } from './config.js';
 
 const UA = 'MyVideo/1.0';
 
-const parsed = (() => {
+/** Da un link di condivisione (https://host/d/<token>/) a { base, token }; null se non e' valido. */
+export function parseShare(link) {
   try {
-    const u = new URL(config.seafileUrl);
-    const m = u.pathname.match(/\/d\/([A-Za-z0-9]+)/);
-    return m ? { base: u.origin, token: m[1] } : null;
+    const u = new URL(String(link).trim());
+    const m = u.pathname.match(/^(.*?)\/d\/([A-Za-z0-9]+)/);
+    return m && /^https?:$/.test(u.protocol) ? { base: u.origin + m[1], token: m[2] } : null;
   } catch {
     return null;
   }
-})();
+}
+
+// condivisione principale (SEAFILE_URL); le funzioni accettano anche altre condivisioni
+const parsed = parseShare(config.seafileUrl);
 
 export const seafileConfigured = () => !!parsed;
 
@@ -29,9 +33,9 @@ async function retry(fn, tries = 4) {
 }
 
 /** Elenco (non ricorsivo) di una cartella della condivisione. */
-export async function listDir(dirPath) {
-  if (!parsed) throw new Error('SEAFILE_URL non configurato o non valido');
-  const url = `${parsed.base}/api/v2.1/share-links/${parsed.token}/dirents/?path=${encodeURIComponent(dirPath)}`;
+export async function listDir(dirPath, share = parsed) {
+  if (!share) throw new Error('SEAFILE_URL non configurato o non valido');
+  const url = `${share.base}/api/v2.1/share-links/${share.token}/dirents/?path=${encodeURIComponent(dirPath)}`;
   return retry(async () => {
     const r = await fetch(url, { headers: { 'user-agent': UA } });
     if (!r.ok) throw new Error(`Seafile listDir ${dirPath}: HTTP ${r.status}`);
@@ -41,7 +45,7 @@ export async function listDir(dirPath) {
 }
 
 /** Scansione ricorsiva: restituisce { dirs: [percorsi], files: [{ path, size }] }. */
-export async function crawl(onProgress) {
+export async function crawl(onProgress, share = parsed) {
   const files = [];
   const dirs = [];
   let queue = ['/'];
@@ -49,7 +53,7 @@ export async function crawl(onProgress) {
     const next = [];
     const results = [];
     for (let i = 0; i < queue.length; i += 4) {
-      results.push(...(await Promise.all(queue.slice(i, i + 4).map((p) => listDir(p)))));
+      results.push(...(await Promise.all(queue.slice(i, i + 4).map((p) => listDir(p, share)))));
     }
     for (const list of results) {
       for (const e of list) {
@@ -70,20 +74,21 @@ export async function crawl(onProgress) {
 const urlCache = new Map(); // percorso -> { url, exp }
 
 /** URL diretto (temporaneo) di download di un file della condivisione: usato da ffprobe/ffmpeg. */
-export async function downloadUrl(filePath, fresh = false) {
-  if (!parsed) throw new Error('SEAFILE_URL non configurato o non valido');
-  return resolveDownload(filePath, fresh);
+export async function downloadUrl(filePath, fresh = false, share = parsed) {
+  if (!share) throw new Error('SEAFILE_URL non configurato o non valido');
+  return resolveDownload(filePath, fresh, share);
 }
 
-async function resolveDownload(filePath, fresh = false) {
-  const hit = urlCache.get(filePath);
+async function resolveDownload(filePath, fresh, share) {
+  const key = share.token + '|' + filePath;
+  const hit = urlCache.get(key);
   if (!fresh && hit && hit.exp > Date.now()) return hit.url;
-  const u = `${parsed.base}/d/${parsed.token}/files/?p=${encodeURIComponent(filePath)}&dl=1`;
+  const u = `${share.base}/d/${share.token}/files/?p=${encodeURIComponent(filePath)}&dl=1`;
   const r = await fetch(u, { redirect: 'manual', headers: { 'user-agent': UA } });
   const loc = r.headers.get('location');
   if (!loc) throw new Error(`Seafile: nessun link di download per ${filePath} (HTTP ${r.status})`);
-  const url = new URL(loc, parsed.base).toString();
-  urlCache.set(filePath, { url, exp: Date.now() + 20 * 60 * 1000 });
+  const url = new URL(loc, share.base).toString();
+  urlCache.set(key, { url, exp: Date.now() + 20 * 60 * 1000 });
   return url;
 }
 
@@ -101,11 +106,18 @@ const MIME = {
   mpg: 'video/mpeg',
   mpeg: 'video/mpeg',
   m2ts: 'video/mp2t',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  avif: 'image/avif',
 };
 
 /** Inoltra il file di Seafile al client con supporto Range, senza elaborarlo. */
-export async function streamFile(req, res, file) {
-  if (!parsed) {
+export async function streamFile(req, res, file, share = file.share || parsed) {
+  if (!share) {
     res.status(503).json({ error: 'Seafile non configurato' });
     return;
   }
@@ -116,10 +128,10 @@ export async function streamFile(req, res, file) {
 
   let up;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const url = await resolveDownload(file.path, attempt > 0);
+    const url = await resolveDownload(file.path, attempt > 0, share);
     up = await fetch(url, { headers, signal: ac.signal });
     if (up.ok || up.status === 206 || up.status === 416) break;
-    urlCache.delete(file.path);
+    urlCache.delete(share.token + '|' + file.path);
   }
   if (!up || !(up.ok || up.status === 206 || up.status === 416)) {
     res.status(502).json({ error: `Seafile ha risposto ${up?.status}` });

@@ -148,7 +148,7 @@ export async function probe(file) {
   if (row && row.size === file.size) return JSON.parse(row.data);
   if (!(await ffmpegAvailable())) return null;
   return once('probe:' + file.id, async () => {
-    const url = await downloadUrl(file.path);
+    const url = await downloadUrl(file.path, false, file.share);
     const out = await run(FFPROBE, ['-v', 'error', ...HTTP_IN.slice(0, 2), '-show_streams', '-show_format', '-of', 'json', url], 90000);
     const info = parseProbe(JSON.parse(out.toString('utf8')));
     db.prepare(`INSERT INTO media_info(file_id,size,data,updated_at) VALUES(?,?,?,?)
@@ -191,19 +191,20 @@ export function matchExternalSubs(videoName, names) {
 }
 
 const dirCache = new Map(); // cartella -> { at, names }
-async function dirNames(dir) {
-  const hit = dirCache.get(dir);
+async function dirNames(dir, share) {
+  const key = (share?.token || '') + '|' + dir;
+  const hit = dirCache.get(key);
   if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.names;
-  const list = await listDir(dir);
+  const list = await listDir(dir, share);
   const names = list.filter((e) => !e.is_dir).map((e) => e.file_name || e.name || path.posix.basename(e.file_path || ''));
-  dirCache.set(dir, { at: Date.now(), names });
+  dirCache.set(key, { at: Date.now(), names });
   return names;
 }
 
 /** Sottotitoli esterni accanto al video (file .srt/.vtt/.ass nella stessa cartella di Seafile). */
 export async function externalSubs(file) {
   const dir = path.posix.dirname(file.path);
-  const names = await dirNames(dir.endsWith('/') ? dir : dir + '/');
+  const names = await dirNames(dir.endsWith('/') ? dir : dir + '/', file.share);
   return matchExternalSubs(file.name, names).map((s) => ({ ...s, path: path.posix.join(dir, s.name) }));
 }
 
@@ -278,9 +279,9 @@ export function decodeSubtitle(buf) {
 
 const parseByExt = (ext, text) => (ext === 'ass' || ext === 'ssa' ? parseAss(text) : parseSrt(text));
 
-async function fetchBytes(filePath) {
+async function fetchBytes(filePath, share) {
   for (let attempt = 0; attempt < 2; attempt++) {
-    const r = await fetch(await downloadUrl(filePath, attempt > 0), { headers: { 'user-agent': UA } });
+    const r = await fetch(await downloadUrl(filePath, attempt > 0, share), { headers: { 'user-agent': UA } });
     if (r.ok) return Buffer.from(await r.arrayBuffer());
   }
   throw new Error('Impossibile scaricare i sottotitoli');
@@ -290,7 +291,7 @@ async function fetchBytes(filePath) {
 export async function externalSubFile(file, n) {
   const sub = (await externalSubs(file))[n];
   if (!sub) return null;
-  return { ...sub, data: await fetchBytes(sub.path) };
+  return { ...sub, data: await fetchBytes(sub.path, file.share) };
 }
 
 // ---------------------------------------------------------------- elenco tracce
@@ -366,10 +367,10 @@ async function extractCues(file, kind, n, cacheFile) {
   if (kind === 'x') {
     const sub = (await externalSubs(file))[n];
     if (!sub) throw Object.assign(new Error('Sottotitolo non trovato'), { status: 404 });
-    cues = parseByExt(sub.ext, decodeSubtitle(await fetchBytes(sub.path)));
+    cues = parseByExt(sub.ext, decodeSubtitle(await fetchBytes(sub.path, file.share)));
   } else {
     if (!(await ffmpegAvailable())) throw Object.assign(new Error('ffmpeg non disponibile sul server'), { status: 501 });
-    const url = await downloadUrl(file.path);
+    const url = await downloadUrl(file.path, false, file.share);
     // legge tutto il file (i sottotitoli sono sparsi nel video): puo' richiedere un po' la prima volta
     const out = await run(FFMPEG, ['-v', 'error', ...HTTP_IN, '-i', url, '-map', `0:s:${n}`, '-c:s', 'srt', '-f', 'srt', 'pipe:1'], 30 * 60 * 1000);
     cues = parseSrt(out.toString('utf8'));
@@ -390,7 +391,7 @@ export async function keyframeAt(file, t) {
   const info = await probe(file);
   const start = info?.startTime || 0;
   try {
-    const url = await downloadUrl(file.path);
+    const url = await downloadUrl(file.path, false, file.share);
     const out = await run(FFPROBE, ['-v', 'error', ...HTTP_IN.slice(0, 2), '-select_streams', 'v:0', '-read_intervals', `${(t + start).toFixed(3)}%+#1`,
       '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', url], 30000);
     for (const line of out.toString('utf8').split('\n')) {
@@ -407,7 +408,7 @@ export async function streamRemux(req, res, file, audioIndex, start) {
   if (!info) { res.status(501).json({ error: 'ffmpeg non disponibile sul server' }); return; }
   const a = info.audio[audioIndex];
   if (!a) { res.status(404).json({ error: 'Traccia audio non trovata' }); return; }
-  const url = await downloadUrl(file.path);
+  const url = await downloadUrl(file.path, false, file.share);
   const args = ['-v', 'error', ...HTTP_IN];
   if (start > 0) args.push('-ss', start.toFixed(3));
   args.push('-i', url, '-map', '0:v:0', '-map', `0:a:${audioIndex}`, '-c:v', 'copy');

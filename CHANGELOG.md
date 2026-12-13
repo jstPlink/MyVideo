@@ -3,6 +3,10 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.12.0] - 2026-12-13
+### Aggiunto
+- **Sezione privata**: catalogo separato di video e immagini da librerie Seafile impostate dall'app, riservato all'account proprietario e protetto da password. Si apre toccando 7 volte la versione nelle impostazioni (vedi `docs/private.md`).
+
 ## [0.11.4] - 2026-12-12
 ### Corretto
 - **Avanzamento del download come anello**: durante il download l'icona diventa un anello che si riempie attorno al pulsante, con la percentuale al centro (film ed episodi). Tocco = annulla. In caso di errore compare il messaggio sotto i pulsanti.

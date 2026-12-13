@@ -5,7 +5,7 @@ import { isNative } from '../api';
 
 /**
  * Tasto indietro di Android a pila:
- *  - dettaglio titolo / player -> torna alla schermata precedente (pila di navigazione);
+ *  - dettaglio titolo / player / sezione privata -> torna alla schermata precedente (pila di navigazione);
  *  - altre schermate (Serie, Film, Lista, Cerca, Account, Admin) -> Home;
  *  - Home -> chiede conferma e poi esce dall'app.
  */
@@ -22,7 +22,7 @@ export default function BackHandler() {
       const { path, key, askExit: open } = state.current;
       if (open) setAskExit(false);
       else if (path === '/') setAskExit(true);
-      else if (path.startsWith('/title/') || path.startsWith('/watch/')) {
+      else if (path.startsWith('/title/') || path.startsWith('/watch/') || path.startsWith('/vault')) {
         if (key !== 'default') nav(-1);
         else nav('/', { replace: true });
       } else nav('/', { replace: true });

@@ -17,6 +17,12 @@ export function setServer(url: string) {
   localStorage.setItem(SERVER_KEY, url.trim().replace(/\/+$/, ''));
 }
 
+/** Chiave della sezione privata: solo in memoria, si perde chiudendo o ricaricando l'app. */
+let vaultToken: string | null = null;
+export const getVaultToken = () => vaultToken;
+export const setVaultToken = (t: string | null) => { vaultToken = t; };
+export const vaultHeaders = (): Record<string, string> => (vaultToken ? { 'X-Vault-Token': vaultToken } : {});
+
 export const absolute = (path: string) => (getServer() || window.location.origin) + path;
 
 export class ApiError extends Error {
@@ -36,6 +42,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       headers: {
         ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(path.startsWith('/vault') ? vaultHeaders() : {}),
       },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
       signal: AbortSignal.timeout(opts.timeout ?? 20000),
@@ -47,6 +54,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   try { data = await res.json(); } catch { /* corpo vuoto */ }
   if (!res.ok) {
     if (res.status === 401 && token) window.dispatchEvent(new Event('mv-logout'));
+    if (res.status === 423) { vaultToken = null; window.dispatchEvent(new Event('mv-vault-locked')); }
     throw new ApiError(data?.error || `Errore ${res.status}`, res.status);
   }
   return data as T;

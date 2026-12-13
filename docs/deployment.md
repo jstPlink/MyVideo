@@ -11,6 +11,7 @@ L'app ascolta su **una sola porta** (8080 nel container, `HOST_PORT` sul NAS, de
 | `TMDB_API_KEY` | vuota | Chiave TMDB (modificabile anche da Admin, che ha la precedenza) |
 | `REGISTRATION` | `approval` | Dopo il primo utente: `approval` (approva l'admin), `open`, `closed` |
 | `JWT_SECRET` | generato | Segreto dei token; se vuoto e' creato e salvato nel database |
+| `VAULT_OWNER_EMAIL` | vuota | Account che puo' aprire la [sezione privata](private.md); se vuota vale il proprietario predefinito |
 | `SCAN_INTERVAL_HOURS` | `12` | Rescansione automatica (0 = disattivata) |
 | `FFMPEG_PATH`, `FFPROBE_PATH` | `ffmpeg`, `ffprobe` | Solo fuori da Docker (l'immagine include ffmpeg): percorsi di ffmpeg/ffprobe, usati per audio e sottotitoli nel lettore web, vedi [player.md](player.md#audio-e-sottotitoli) |
 

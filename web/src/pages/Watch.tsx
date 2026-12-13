@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { absolute, api, getToken, isNative } from '../api';
+import { absolute, api, getToken, isNative, vaultHeaders } from '../api';
 import { VlcPlayer } from '../native';
 import { WatchTracker, flushQueue, newSessionId, pendingProgress, saveProgress, sendWatch } from '../watch';
 import { getOffline, titleItems, toFileUrl, type OfflineItem } from '../offline';
@@ -44,7 +44,16 @@ function nativeAudioSwitch(v: HTMLVideoElement, index: number, count: number): b
 }
 const hasNativeAudioTracks = typeof HTMLMediaElement !== 'undefined' && 'audioTracks' in HTMLMediaElement.prototype;
 
-export default function Watch() {
+/** Punto di visione della sezione privata: niente coda offline ne' statistiche. */
+function saveVaultProgress(fileId: number, position: number, duration: number) {
+  api('/vault/progress', { body: { fileId, position, duration } }).catch(() => {});
+}
+
+/** Lettore. Con `vault` i video sono quelli della sezione privata. */
+export default function Watch({ vault = false }: { vault?: boolean }) {
+  const base = vault ? '/vault' : '';
+  const home = vault ? '/vault' : '/';
+  const save = vault ? saveVaultProgress : saveProgress;
   const { fileId } = useParams();
   const nav = useNavigate();
   const loc = useLocation();
@@ -89,14 +98,14 @@ export default function Watch() {
       try {
         const p = playRef.current;
         const { t, d } = times(old);
-        if (p && d) saveProgress(p.fileId, t, d);
+        if (p && d) save(p.fileId, t, d);
         old.pause();
         old.removeAttribute('src');
         old.load();
       } catch { /* gia' rimosso */ }
     }
     videoEl.current = el;
-  }, [times]);
+  }, [times, save]);
   const lastSave = useRef(0);
   const playerRef = useRef<HTMLDivElement>(null);
 
@@ -104,21 +113,21 @@ export default function Watch() {
   // direttamente (nessuna cronologia) si ripiega sul dettaglio del titolo.
   const back = useCallback(() => {
     if (loc.key !== 'default') nav(-1);
-    else nav(play ? `/title/${play.titleId}` : '/', { replace: true });
-  }, [play, nav, loc.key]);
+    else nav(vault || !play ? home : `/title/${play.titleId}`, { replace: true });
+  }, [play, nav, loc.key, vault, home]);
   const backRef = useRef(back);
   backRef.current = back;
 
   useEffect(() => {
     setPlay(null); setError(''); setFailed(false);
-    const local = isNative ? getOffline(Number(fileId)) : null;
+    const local = isNative && !vault ? getOffline(Number(fileId)) : null;
     // file scaricato: si usa la copia sul dispositivo; il server (se raggiungibile) da' episodi e prossimo episodio aggiornati
-    api<Play>(`/play/${fileId}`, { timeout: local ? 4000 : undefined })
+    api<Play>(`${base}/play/${fileId}`, { timeout: local ? 4000 : undefined })
       .then((p) => (local ? { ...p, localUrl: toFileUrl(local.path), localSubs: local.subs.map((s) => ({ url: toFileUrl(s.path), label: s.label })), position: pendingProgress(p.fileId)?.position ?? p.position } : p))
       .catch((e) => { if (!local) throw e; return localPlay(local); })
       .then(setPlay)
       .catch((e) => setError(e.message));
-  }, [fileId]);
+  }, [fileId, base, vault]);
 
   playRef.current = play;
   const streamUrl = play ? absolute(play.streamPath) : '';
@@ -137,7 +146,7 @@ export default function Watch() {
     // sottotitoli esterni (.srt accanto al video): VLC li aggiunge alle tracce interne
     const subsJson = play.localUrl
       ? Promise.resolve(JSON.stringify(play.localSubs || []))
-      : api<Tracks>(`/tracks/${play.fileId}?probe=0`, { timeout: 5000 })
+      : api<Tracks>(`${base}/tracks/${play.fileId}?probe=0`, { timeout: 5000 })
         .then((t) => JSON.stringify(t.subtitles.filter((s) => s.url).map((s) => ({ url: absolute(s.url!), label: s.label }))))
         .catch(() => '[]');
     subsJson.then((subtitles) => VlcPlayer.play({
@@ -147,23 +156,23 @@ export default function Watch() {
     }))
       .then((r) => {
         // statistiche: tempo realmente guardato nel lettore nativo
-        if (r.watched && r.watched >= 3) {
+        if (!vault && r.watched && r.watched >= 3) {
           sendWatch({
             sessionId: newSessionId(), fileId: play.fileId,
             startedAt: r.startedAt || Date.now() - r.watched * 1000, endedAt: r.endedAt || Date.now(), seconds: r.watched,
           });
         }
-        if (r.duration > 0) saveProgress(play.fileId, r.position, r.duration);
+        if (r.duration > 0) save(play.fileId, r.position, r.duration);
         void flushQueue(); // visioni fatte offline: partono ora se il server e' raggiungibile
         const done = r.duration > 0 && (r.position / r.duration > 0.92 || r.duration - r.position < 90);
-        const go = (id: number) => navRef.current(`/watch/${id}`, { replace: true });
+        const go = (id: number) => navRef.current(`${base}/watch/${id}`, { replace: true });
         if (r.goto) go(r.goto);
         else if (r.prev && play.prevFileId) go(play.prevFileId);
         else if ((done || r.next) && play.nextFileId) go(play.nextFileId);
         else backRef.current();
       })
       .catch((e) => setError(e?.message || 'Impossibile avviare il lettore'));
-  }, [play, streamUrl]);
+  }, [play, streamUrl, base, vault, save]);
 
   /** Avvia (o riavvia da `t` secondi) il flusso rimpacchettato dal server con la traccia audio `ai`. */
   const startRemux = useCallback(async (ai: number, t: number) => {
@@ -171,7 +180,7 @@ export default function Watch() {
     if (!p) return;
     const seq = ++remuxSeq.current;
     try {
-      const r = await api<{ url: string; offset: number }>(`/remux/${p.fileId}?audio=${ai}&start=${Math.max(0, t).toFixed(2)}`);
+      const r = await api<{ url: string; offset: number }>(`${base}/remux/${p.fileId}?audio=${ai}&start=${Math.max(0, t).toFixed(2)}`);
       if (seq !== remuxSeq.current || playRef.current !== p) return;
       modeRef.current = 'remux';
       offsetRef.current = r.offset;
@@ -180,7 +189,7 @@ export default function Watch() {
     } catch (e) {
       if (seq === remuxSeq.current) setAudioStatus('Cambio audio non riuscito: ' + (e as Error).message);
     }
-  }, []);
+  }, [base]);
 
   /** Passa alla traccia audio `ai` mantenendo il punto di visione. */
   const applyAudio = useCallback((ai: number) => {
@@ -213,7 +222,7 @@ export default function Watch() {
     const direct = absolute(play.streamPath);
     const startDirect = () => { started = true; pendingSeek.current = startAt || null; setSrc(direct); };
     const timer = window.setTimeout(() => { if (alive && !started) startDirect(); }, 6000);
-    api<Tracks>(`/tracks/${play.fileId}`).then((tr) => {
+    api<Tracks>(`${base}/tracks/${play.fileId}`).then((tr) => {
       if (!alive) return;
       tracksRef.current = tr;
       setTracks(tr);
@@ -234,7 +243,7 @@ export default function Watch() {
       if (!started) { window.clearTimeout(timer); startDirect(); }
     });
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [play, startRemux, applyAudio]);
+  }, [play, base, startRemux, applyAudio]);
 
   // Sottotitoli scelti -> battute. Quelli interni al video richiedono un'estrazione che puo' essere lunga:
   // il server risponde 202 finche' non e' pronta e qui si riprova.
@@ -246,7 +255,7 @@ export default function Watch() {
     setSubStatus('');
     const slow = window.setTimeout(() => { if (alive) setSubStatus('Caricamento dei sottotitoli… la prima volta può richiedere qualche minuto.'); }, 1200);
     const load = () => {
-      fetch(absolute(`/api/subtitles/${play.fileId}/${subKey}`), { headers: { Authorization: `Bearer ${getToken()}` } })
+      fetch(absolute(`/api${base}/subtitles/${play.fileId}/${subKey}`), { headers: { Authorization: `Bearer ${getToken()}`, ...(vault ? vaultHeaders() : {}) } })
         .then(async (r) => {
           const j = await r.json().catch(() => ({}));
           if (!alive) return;
@@ -260,7 +269,7 @@ export default function Watch() {
     };
     load();
     return () => { alive = false; window.clearTimeout(slow); window.clearTimeout(retry); };
-  }, [play, subKey]);
+  }, [play, subKey, base, vault]);
 
   // Orologio del film per i controlli: col remux i salti fuori dalla parte gia' caricata riavviano il flusso.
   clockRef.current = {
@@ -296,15 +305,15 @@ export default function Watch() {
       const v = videoEl.current;
       if (!play || !v) return;
       const { t, d } = times(v);
-      if (d) saveProgress(play.fileId, t, d);
+      if (d) save(play.fileId, t, d);
     };
     window.addEventListener('pagehide', onHide);
     return () => window.removeEventListener('pagehide', onHide);
-  }, [play, times]);
+  }, [play, times, save]);
 
   // Statistiche (web/desktop): conta i secondi di riproduzione e li invia al server
   useEffect(() => {
-    if (!play || isNative) return;
+    if (!play || isNative || vault) return; // la sezione privata non entra nelle statistiche
     const tracker = new WatchTracker(play.fileId);
     trackerRef.current = tracker;
     const id = window.setInterval(() => {
@@ -319,7 +328,7 @@ export default function Watch() {
       tracker.flush();
       trackerRef.current = null;
     };
-  }, [play]);
+  }, [play, vault]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.fullscreenElement) back(); };
@@ -357,7 +366,7 @@ export default function Watch() {
     );
   }
 
-  const gotoFile = (id: number) => nav(`/watch/${id}`, { replace: true });
+  const gotoFile = (id: number) => nav(`${base}/watch/${id}`, { replace: true });
   const statusText = [audioStatus, subStatus].filter(Boolean).join(' ');
 
   return (
@@ -385,13 +394,13 @@ export default function Watch() {
           const { t, d } = times(e.currentTarget);
           if (Date.now() - lastSave.current > 10000 && d) {
             lastSave.current = Date.now();
-            saveProgress(play.fileId, t, d);
+            save(play.fileId, t, d);
           }
         }}
-        onPause={(e) => { const { t, d } = times(e.currentTarget); trackerRef.current?.flush(); if (d) saveProgress(play.fileId, t, d); }}
+        onPause={(e) => { const { t, d } = times(e.currentTarget); trackerRef.current?.flush(); if (d) save(play.fileId, t, d); }}
         onEnded={(e) => {
           const { d } = times(e.currentTarget);
-          if (d) saveProgress(play.fileId, d, d);
+          if (d) save(play.fileId, d, d);
           if (play.nextFileId) gotoFile(play.nextFileId);
           else back();
         }}

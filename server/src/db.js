@@ -130,6 +130,29 @@ CREATE TABLE IF NOT EXISTS media_info (
   updated_at INTEGER NOT NULL
 );
 
+-- Sezione privata: del tutto separata da catalogo, progressi e statistiche.
+CREATE TABLE IF NOT EXISTS vault_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  share TEXT NOT NULL,
+  path TEXT NOT NULL,
+  dir TEXT NOT NULL,
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  ext TEXT NOT NULL,
+  type TEXT NOT NULL,
+  cover_path TEXT,
+  added_at INTEGER NOT NULL,
+  UNIQUE (share, path)
+);
+
+CREATE TABLE IF NOT EXISTS vault_progress (
+  item_id INTEGER PRIMARY KEY REFERENCES vault_items(id) ON DELETE CASCADE,
+  position REAL NOT NULL DEFAULT 0,
+  duration REAL NOT NULL DEFAULT 0,
+  completed INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS overrides (
   path TEXT PRIMARY KEY,
   mode TEXT NOT NULL

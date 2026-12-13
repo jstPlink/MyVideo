@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, APP_VERSION, getServer, isNative, setServer, setToken } from '../api';
 import { useAuth } from '../auth';
 import ServerInput from '../components/ServerInput';
@@ -77,6 +78,21 @@ function UpdatePanel() {
   );
 }
 
+/** Riga con la versione: toccata 7 volte di seguito apre la sezione privata (solo per il proprietario). */
+function VersionLine() {
+  const nav = useNavigate();
+  const taps = useRef({ n: 0, at: 0 });
+  const tap = () => {
+    const now = Date.now();
+    taps.current = { n: now - taps.current.at < 1500 ? taps.current.n + 1 : 1, at: now };
+    if (taps.current.n < 7) return;
+    taps.current.n = 0;
+    // per gli altri account il server risponde "non trovato" e non succede nulla
+    api('/vault/status').then(() => nav('/vault')).catch(() => {});
+  };
+  return <p className="muted small version-line" onClick={tap}>MyVideo v{APP_VERSION}</p>;
+}
+
 export default function Account() {
   const { user, signOut } = useAuth();
   const [cur, setCur] = useState('');
@@ -124,7 +140,7 @@ export default function Account() {
 
       <div className="panel">
         <button className="btn secondary" onClick={signOut}>Esci</button>
-        <p className="muted small">MyVideo v{APP_VERSION}</p>
+        <VersionLine />
       </div>
     </main>
   );

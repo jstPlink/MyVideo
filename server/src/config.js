@@ -22,5 +22,7 @@ export const config = {
   tmdbKey: env.TMDB_API_KEY || '',
   registration: ['approval', 'open', 'closed'].includes(env.REGISTRATION) ? env.REGISTRATION : 'approval',
   jwtSecret: env.JWT_SECRET || '',
+  // account che puo' aprire la sezione privata; se vuoto vale quello predefinito (vedi vault.js)
+  vaultOwner: (env.VAULT_OWNER_EMAIL || '').trim().toLowerCase(),
   scanIntervalHours: Number(env.SCAN_INTERVAL_HOURS ?? 12),
 };

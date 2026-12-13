@@ -1,6 +1,6 @@
 {
   "name": "myvideo-desktop",
-  "version": "0.11.4",
+  "version": "0.12.0",
   "description": "MyVideo - app desktop",
   "author": "fplinio",
   "main": "main.js",

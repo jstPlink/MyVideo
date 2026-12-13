@@ -48,6 +48,22 @@ Base: `/api`. Formato JSON. Autenticazione: header `Authorization: Bearer <token
 
 `tz` e' `Date.getTimezoneOffset()` del client (minuti, UTC meno locale). Dettagli in [statistics.md](statistics.md).
 
+## Sezione privata (`/vault`)
+
+Solo per l'account proprietario (per gli altri 404). Oltre al token dell'account serve l'header `X-Vault-Token`, ottenuto con la password della sezione; se manca o e' scaduto la risposta e' 423. Vedi [private.md](private.md).
+
+| Metodo | Percorso | Descrizione |
+|---|---|---|
+| GET | `/vault/status` | `{ configured }` (senza `X-Vault-Token`) |
+| POST | `/vault/setup`, `/vault/unlock` | `{ password }` -> `{ vaultToken }` |
+| POST | `/vault/reset` | `{ accountPassword }`: azzera la sezione |
+| GET | `/vault/home`, `/vault/folder/:key` | Catalogo |
+| POST | `/vault/search` | `{ q }` |
+| GET | `/vault/play/:id`, `/vault/tracks/:id`, `/vault/subtitles/:id/:key`, `/vault/remux/:id` | Come gli omonimi del catalogo |
+| POST | `/vault/progress` | `{ fileId, position, duration }` |
+| GET/PUT/POST | `/vault/settings`, `/vault/links` (`{ links[] }`), `/vault/scan`, `/vault/password` | Impostazioni della sezione |
+| GET | `/vault/stream/:id`, `/vault/stream/:id/remux`, `/vault/subfile/:id/:n`, `/vault/thumb/:id` | Contenuti, con `?t=<token>` |
+
 ## Amministratore (`/admin`)
 
 | Metodo | Percorso | Descrizione |

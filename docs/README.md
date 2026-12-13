@@ -11,6 +11,7 @@ Versione descritta: vedi `VERSION` / [CHANGELOG](../CHANGELOG.md). Questa docume
 | [downloads.md](downloads.md) | Pagina per scaricare APK e installer dal sito |
 | [android-app.md](android-app.md) | App Android: Capacitor, lettore libVLC, modalita' offline, build e firma dell'APK |
 | [desktop-app.md](desktop-app.md) | App desktop Electron: installazione, uso, VLC, build |
+| [private.md](private.md) | Sezione privata: accesso, librerie collegate, cosa resta separato |
 | [statistics.md](statistics.md) | Statistiche di visione: cosa si vede, come si registra, esportazione |
 | [api.md](api.md) | Endpoint REST |
 | [development.md](development.md) | Sviluppo locale, test, regole di versione e rilascio |
