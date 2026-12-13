@@ -3,6 +3,10 @@
 Formato basato su [Keep a Changelog](https://keepachangelog.com/it/1.1.0/), versioni semver.
 Ogni commit incrementa la versione e viene pubblicato su GitHub con il tag `vX.Y.Z`.
 
+## [0.12.1] - 2026-12-13
+### Corretto
+- Test del server eseguiti un file alla volta: su GitHub fallivano a volte con `database is locked`.
+
 ## [0.12.0] - 2026-12-13
 ### Aggiunto
 - **Sezione privata**: catalogo separato di video e immagini da librerie Seafile impostate dall'app, riservato all'account proprietario e protetto da password. Si apre toccando 7 volte la versione nelle impostazioni (vedi `docs/private.md`).

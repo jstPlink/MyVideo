@@ -18,7 +18,7 @@ Sviluppo UI con hot reload: `cd web && npm run dev` (http://localhost:5173, prox
 ## Test
 
 ```bash
-cd server && npm test        # parser e classificazione (node:test)
+cd server && npm test        # tutti i test (node:test), un file alla volta: alcuni condividono il database
 cd web && npm run build      # include il controllo dei tipi TypeScript
 # prova del classificatore su una libreria reale:
 TREE_JSON=percorso/tree.json node --test test/classify.test.js   # tree.json = [[percorso, dimensione], ...]
